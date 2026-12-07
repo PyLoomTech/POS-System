@@ -19,6 +19,14 @@ export interface AuthUser {
   email: string | null
   role: Role
   permissions: string[]
+  tenantId: number | null
+  companyId: number | null
+  companies: Array<{
+    id: number
+    name: string
+    code: string
+    isDefault: boolean
+  }>
 }
 
 export interface UserRecord {

@@ -77,6 +77,7 @@ export async function createPurchaseInvoice(req: AuthRequest, res: Response, nex
 
       const invoice = await tx.purchaseInvoice.create({
         data: {
+          companyId: req.user!.companyId!,
           invoiceNumber,
           supplierInvoiceRef: data.supplierInvoiceRef || null,
           supplierId: data.supplierId,
@@ -134,12 +135,12 @@ export async function createPurchaseInvoice(req: AuthRequest, res: Response, nex
           });
         } else {
           await tx.stockBalance.create({
-            data: { itemId: li.itemId, warehouseId: data.warehouseId, quantity: baseQuantity.toNumber(), averageCost: baseUnitCost.toDecimalPlaces(4).toNumber() },
+            data: { companyId: req.user!.companyId!, itemId: li.itemId, warehouseId: data.warehouseId, quantity: baseQuantity.toNumber(), averageCost: baseUnitCost.toDecimalPlaces(4).toNumber() },
           });
         }
 
         await tx.inventoryMovement.create({
-          data: { itemId: li.itemId, warehouseId: data.warehouseId, movementType: 'purchase',
+          data: { companyId: req.user!.companyId!, itemId: li.itemId, warehouseId: data.warehouseId, movementType: 'purchase',
             quantity: baseQuantity.toNumber(), unitCost: baseUnitCost.toDecimalPlaces(4).toNumber(), referenceType: 'purchase_invoice',
             referenceId: invoice.id, narration: `Purchase: ${invoiceNumber}`, createdBy: req.user?.id },
         });
@@ -167,7 +168,7 @@ export async function createPurchaseInvoice(req: AuthRequest, res: Response, nex
       }
 
       await tx.journalEntry.create({
-        data: { voucherNumber: jvNumber, voucherDate: new Date(data.invoiceDate),
+        data: { companyId: req.user!.companyId!, voucherNumber: jvNumber, voucherDate: new Date(data.invoiceDate),
           voucherType: 'purchase', narration: `Purchase Invoice ${invoiceNumber}`,
           status: 'posted', referenceType: 'purchase_invoice', referenceId: invoice.id,
           createdBy: req.user?.id, postedBy: req.user?.id,

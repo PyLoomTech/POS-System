@@ -72,23 +72,26 @@ const accountDefaults = {
   defaultCogsAccountId: 'expense',
 } as const;
 
-export async function getCompanySettings(_req: Request, res: Response, next: NextFunction) {
+export async function getCompanySettings(req: AuthRequest, res: Response, next: NextFunction) {
   try {
-    const settings = await prisma.companySettings.findFirst();
+    const settings = await prisma.companySettings.findUnique({
+      where: { companyId: req.user!.companyId! },
+    });
     return res.json(settings || {});
   } catch (err) { return next(err); }
 }
 
-export async function getCompanySettingOptions(_req: Request, res: Response, next: NextFunction) {
+export async function getCompanySettingOptions(req: AuthRequest, res: Response, next: NextFunction) {
   try {
+    const companyId = req.user!.companyId!;
     const [taxRates, accounts] = await Promise.all([
       prisma.taxRate.findMany({
-        where: { isActive: true },
+        where: { companyId, isActive: true },
         select: { id: true, name: true, rate: true },
         orderBy: { name: 'asc' },
       }),
       prisma.account.findMany({
-        where: { isActive: true, isGroup: false },
+        where: { companyId, isActive: true, isGroup: false },
         select: { id: true, accountCode: true, name: true, accountType: true },
         orderBy: { accountCode: 'asc' },
       }),
@@ -100,19 +103,22 @@ export async function getCompanySettingOptions(_req: Request, res: Response, nex
   } catch (err) { return next(err); }
 }
 
-export async function updateCompanySettings(req: Request, res: Response, next: NextFunction) {
+export async function updateCompanySettings(req: AuthRequest, res: Response, next: NextFunction) {
   try {
     const parsed = companySettingsSchema.safeParse(req.body);
     if (!parsed.success) return next(createError(parsed.error.issues[0].message, 400));
     const data = parsed.data;
-    const existing = await prisma.companySettings.findFirst();
+    const companyId = req.user!.companyId!;
+    const existing = await prisma.companySettings.findUnique({
+      where: { companyId },
+    });
     if (!existing && !data.companyName) {
       return next(createError('Company name is required when creating the company profile.', 400));
     }
 
     if (data.defaultTaxRateId != null) {
       const taxRate = await prisma.taxRate.findFirst({
-        where: { id: data.defaultTaxRateId, isActive: true },
+        where: { id: data.defaultTaxRateId, companyId, isActive: true },
         select: { id: true },
       });
       if (!taxRate) return next(createError('Selected default tax rate is not available.', 400));
@@ -124,7 +130,7 @@ export async function updateCompanySettings(req: Request, res: Response, next: N
       const accountId = data[field];
       if (accountId == null) continue;
       const account = await prisma.account.findFirst({
-        where: { id: accountId, accountType, isActive: true, isGroup: false },
+        where: { id: accountId, companyId, accountType, isActive: true, isGroup: false },
         select: { id: true },
       });
       if (!account) return next(createError(`Selected ${field.replace('default', '').replace('AccountId', '').toLowerCase()} account is not available.`, 400));
@@ -132,7 +138,9 @@ export async function updateCompanySettings(req: Request, res: Response, next: N
 
     const settings = existing
       ? await prisma.companySettings.update({ where: { id: existing.id }, data })
-      : await prisma.companySettings.create({ data: data as { companyName: string } });
+      : await prisma.companySettings.create({
+          data: { ...(data as { companyName: string }), companyId },
+        });
     return res.json(settings);
   } catch (err) { return next(err); }
 }
@@ -179,7 +187,7 @@ export function validateCompanyAsset(req: Request, _res: Response, next: NextFun
   return next();
 }
 
-export async function uploadCompanyAsset(req: Request, res: Response, next: NextFunction) {
+export async function uploadCompanyAsset(req: AuthRequest, res: Response, next: NextFunction) {
   try {
     if (!req.file) return next(createError('No image file uploaded.', 400));
     const asset = req.params.asset;
@@ -187,7 +195,9 @@ export async function uploadCompanyAsset(req: Request, res: Response, next: Next
     const field = companyAssetFields[asset as keyof typeof companyAssetFields];
     if (!field) return next(createError('Unsupported company asset.', 400));
 
-    const existing = await prisma.companySettings.findFirst();
+    const existing = await prisma.companySettings.findUnique({
+      where: { companyId: req.user!.companyId! },
+    });
     if (!existing) return next(createError('Save the company profile before uploading assets.', 400));
 
     const url = `/uploads/company/${req.file.filename}`;
@@ -215,15 +225,17 @@ const printTemplateSchema = z.object({
   configuration: z.record(z.string(), z.unknown()).default({}),
 });
 
-async function requireCompany() {
-  const company = await prisma.companySettings.findFirst({ orderBy: { id: 'asc' } });
+async function requireCompany(req: AuthRequest) {
+  const company = await prisma.companySettings.findUnique({
+    where: { companyId: req.user!.companyId! },
+  });
   if (!company) throw createError('Configure the company profile before creating print formats.', 400);
   return company;
 }
 
-export async function listPrintTemplates(_req: Request, res: Response, next: NextFunction) {
+export async function listPrintTemplates(req: AuthRequest, res: Response, next: NextFunction) {
   try {
-    const company = await requireCompany();
+    const company = await requireCompany(req);
     const templates = await prisma.printTemplate.findMany({
       where: { companyId: company.id },
       include: { versions: { select: { id: true, version: true, status: true, createdAt: true } } },
@@ -233,9 +245,9 @@ export async function listPrintTemplates(_req: Request, res: Response, next: Nex
   } catch (err) { return next(err); }
 }
 
-export async function getPrintTemplate(req: Request, res: Response, next: NextFunction) {
+export async function getPrintTemplate(req: AuthRequest, res: Response, next: NextFunction) {
   try {
-    const company = await requireCompany();
+    const company = await requireCompany(req);
     const template = await prisma.printTemplate.findFirst({
       where: { id: Number(req.params.id), companyId: company.id },
       include: { versions: { orderBy: { version: 'desc' } } },
@@ -249,7 +261,7 @@ export async function createPrintTemplate(req: AuthRequest, res: Response, next:
   try {
     const parsed = printTemplateSchema.safeParse(req.body);
     if (!parsed.success) return next(createError(parsed.error.issues[0].message, 400));
-    const company = await requireCompany();
+    const company = await requireCompany(req);
     const data = parsed.data;
 
     const template = await prisma.$transaction(async (tx) => {
@@ -293,7 +305,7 @@ export async function updatePrintTemplate(req: AuthRequest, res: Response, next:
   try {
     const parsed = printTemplateSchema.safeParse(req.body);
     if (!parsed.success) return next(createError(parsed.error.issues[0].message, 400));
-    const company = await requireCompany();
+    const company = await requireCompany(req);
     const existing = await prisma.printTemplate.findFirst({
       where: { id: Number(req.params.id), companyId: company.id },
       include: { versions: { orderBy: { version: 'desc' }, take: 1 } },
@@ -338,9 +350,9 @@ export async function updatePrintTemplate(req: AuthRequest, res: Response, next:
   } catch (err) { return next(err); }
 }
 
-export async function publishPrintTemplate(req: Request, res: Response, next: NextFunction) {
+export async function publishPrintTemplate(req: AuthRequest, res: Response, next: NextFunction) {
   try {
-    const company = await requireCompany();
+    const company = await requireCompany(req);
     const existing = await prisma.printTemplate.findFirst({
       where: { id: Number(req.params.id), companyId: company.id },
     });
@@ -359,9 +371,9 @@ export async function publishPrintTemplate(req: Request, res: Response, next: Ne
   } catch (err) { return next(err); }
 }
 
-export async function deletePrintTemplate(req: Request, res: Response, next: NextFunction) {
+export async function deletePrintTemplate(req: AuthRequest, res: Response, next: NextFunction) {
   try {
-    const company = await requireCompany();
+    const company = await requireCompany(req);
     const existing = await prisma.printTemplate.findFirst({
       where: { id: Number(req.params.id), companyId: company.id },
     });
@@ -377,7 +389,7 @@ export async function restorePrintTemplateVersion(req: AuthRequest, res: Respons
     if (!Number.isInteger(versionId) || versionId <= 0) {
       return next(createError('A valid versionId is required.', 400));
     }
-    const company = await requireCompany();
+    const company = await requireCompany(req);
     const version = await prisma.printTemplateVersion.findFirst({
       where: { id: versionId, template: { id: Number(req.params.id), companyId: company.id } },
     });
@@ -390,9 +402,9 @@ export async function restorePrintTemplateVersion(req: AuthRequest, res: Respons
   } catch (err) { return next(err); }
 }
 
-export async function previewPrintTemplate(req: Request, res: Response, next: NextFunction) {
+export async function previewPrintTemplate(req: AuthRequest, res: Response, next: NextFunction) {
   try {
-    const company = await requireCompany();
+    const company = await requireCompany(req);
     const template = await prisma.printTemplate.findFirst({
       where: { id: Number(req.params.id), companyId: company.id },
     });
@@ -405,23 +417,23 @@ export async function previewPrintTemplate(req: Request, res: Response, next: Ne
   } catch (err) { return next(err); }
 }
 
-export async function getSettings(_req: Request, res: Response, next: NextFunction) {
+export async function getSettings(req: AuthRequest, res: Response, next: NextFunction) {
   try {
-    const settings = await prisma.appSetting.findMany();
+    const settings = await prisma.appSetting.findMany({ where: { companyId: req.user!.companyId! } });
     const map: Record<string, string | null> = {};
     for (const s of settings) map[s.key] = s.value;
     return res.json(map);
   } catch (err) { return next(err); }
 }
 
-export async function updateSettings(req: Request, res: Response, next: NextFunction) {
+export async function updateSettings(req: AuthRequest, res: Response, next: NextFunction) {
   try {
     const updates = req.body as Record<string, string>;
     for (const [key, value] of Object.entries(updates)) {
       await prisma.appSetting.upsert({
-        where: { key },
+        where: { companyId_key: { companyId: req.user!.companyId!, key } },
         update: { value },
-        create: { key, value },
+        create: { companyId: req.user!.companyId!, key, value },
       });
     }
     return res.json({ message: 'Settings updated.' });

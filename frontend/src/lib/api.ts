@@ -3,6 +3,7 @@ import type { AxiosError, AxiosRequestConfig } from 'axios'
 
 const ACCESS_KEY = 'pyloom.access'
 const REFRESH_KEY = 'pyloom.refresh'
+const COMPANY_KEY = 'pyloom.company'
 
 export const tokenStore = {
   get access(): string | null {
@@ -15,9 +16,18 @@ export const tokenStore = {
     localStorage.setItem(ACCESS_KEY, access)
     if (refresh) localStorage.setItem(REFRESH_KEY, refresh)
   },
+  get companyId(): number | null {
+    const value = localStorage.getItem(COMPANY_KEY)
+    return value ? Number(value) : null
+  },
+  setCompany(companyId: number | null) {
+    if (companyId == null) localStorage.removeItem(COMPANY_KEY)
+    else localStorage.setItem(COMPANY_KEY, String(companyId))
+  },
   clear() {
     localStorage.removeItem(ACCESS_KEY)
     localStorage.removeItem(REFRESH_KEY)
+    localStorage.removeItem(COMPANY_KEY)
   },
 }
 
@@ -31,6 +41,9 @@ export const api = axios.create({
 api.interceptors.request.use((config) => {
   const token = tokenStore.access
   if (token) config.headers.Authorization = `Bearer ${token}`
+  if (tokenStore.companyId) {
+    config.headers['X-Company-ID'] = String(tokenStore.companyId)
+  }
   return config
 })
 
@@ -39,7 +52,12 @@ let refreshPromise: Promise<string> | null = null
 async function refreshAccessToken(): Promise<string> {
   const refresh = tokenStore.refresh
   if (!refresh) throw new Error('No refresh token available')
-  const { data } = await axios.post('/api/v1/auth/refresh', { token: refresh })
+  const companyId = tokenStore.companyId
+  const { data } = await axios.post(
+    '/api/v1/auth/refresh',
+    { token: refresh },
+    companyId ? { headers: { 'X-Company-ID': String(companyId) } } : undefined,
+  )
   tokenStore.set(data.accessToken, data.refreshToken)
   return data.accessToken as string
 }

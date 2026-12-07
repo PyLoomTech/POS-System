@@ -430,6 +430,7 @@ export async function previewItemImport(req: AuthRequest, res: Response, next: N
 
     const batch = await prisma.itemImportBatch.create({
       data: {
+        companyId: req.user!.companyId!,
         batchKey: randomUUID(),
         fileHash,
         fileName: req.file.originalname.slice(0, 255),
@@ -584,12 +585,13 @@ export async function confirmItemImport(req: AuthRequest, res: Response, next: N
               where: { name: { equals: payload.unitName, mode: 'insensitive' } },
             });
           }
-          if (!baseUnit) baseUnit = await tx.unit.create({ data: { name: payload.unitName } });
+          if (!baseUnit) baseUnit = await tx.unit.create({ data: { companyId: req.user!.companyId!, name: payload.unitName } });
           itemFields.unitId = baseUnit.id;
 
           if (!item) {
             item = await tx.item.create({
               data: {
+                companyId: req.user!.companyId!,
                 ...itemFields,
                 itemCode: payload.itemCode,
                 createdBy: req.user?.id,
@@ -627,7 +629,7 @@ export async function confirmItemImport(req: AuthRequest, res: Response, next: N
             let convertedUnit = await tx.unit.findFirst({
               where: { name: { equals: conversion.unitName, mode: 'insensitive' } },
             });
-            if (!convertedUnit) convertedUnit = await tx.unit.create({ data: { name: conversion.unitName } });
+            if (!convertedUnit) convertedUnit = await tx.unit.create({ data: { companyId: req.user!.companyId!, name: conversion.unitName } });
             if (convertedUnit.id === baseUnit.id) {
               throw new Error(`Alternate UOM '${conversion.unitName}' cannot match the item's base UOM.`);
             }
@@ -662,6 +664,7 @@ export async function confirmItemImport(req: AuthRequest, res: Response, next: N
             if (defaultWarehouse) {
               await tx.stockBalance.create({
                 data: {
+                  companyId: req.user!.companyId!,
                   itemId: item.id,
                   warehouseId: defaultWarehouse.id,
                   quantity: 0,
@@ -702,7 +705,7 @@ export async function confirmItemImport(req: AuthRequest, res: Response, next: N
 
               if (!balance) {
                 balance = await tx.stockBalance.create({
-                  data: { itemId: item.id, warehouseId: warehouse.id, quantity: finalQuantity, averageCost },
+                  data: { companyId: req.user!.companyId!, itemId: item.id, warehouseId: warehouse.id, quantity: finalQuantity, averageCost },
                 });
               } else {
                 await tx.stockBalance.update({
@@ -714,6 +717,7 @@ export async function confirmItemImport(req: AuthRequest, res: Response, next: N
               if (difference !== 0) {
                 const movement = await tx.inventoryMovement.create({
                   data: {
+                    companyId: req.user!.companyId!,
                     itemId: item.id,
                     warehouseId: warehouse.id,
                     movementType: effectiveMode === 'opening_stock' ? 'opening' : 'purchase',

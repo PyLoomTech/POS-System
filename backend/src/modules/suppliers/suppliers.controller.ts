@@ -40,7 +40,8 @@ export async function createSupplier(req: AuthRequest, res: Response, next: Next
     if (!parsed.success) return next(createError(parsed.error.issues[0].message, 400));
     const count = await prisma.supplier.count();
     const supplierCode = `SUP-${String(count + 1).padStart(5, '0')}`;
-    const supplier = await prisma.supplier.create({ data: { supplierCode, ...parsed.data, createdBy: req.user?.id } });
+    const supplier = await prisma.supplier.create({     data: {
+      companyId: req.user!.companyId!, supplierCode, ...parsed.data, createdBy: req.user?.id } });
     return res.status(201).json(supplier);
   } catch (err) { return next(err); }
 }

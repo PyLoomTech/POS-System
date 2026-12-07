@@ -83,9 +83,102 @@ enum ReturnDisposition {
   write_off
 }
 
+enum TenantStatus {
+  active
+  suspended
+  closed
+}
+
+enum CompanyStatus {
+  active
+  suspended
+  archived
+}
+
 // ============================================================
 // AUTHENTICATION & ROLES
 // ============================================================
+
+model Tenant {
+  id        Int          @id @default(autoincrement())
+  name      String       @db.VarChar(255)
+  slug      String       @unique @db.VarChar(100)
+  status    TenantStatus @default(active)
+  createdAt DateTime     @default(now()) @map("created_at")
+  updatedAt DateTime     @updatedAt @map("updated_at")
+
+  users     User[]
+  companies Company[]
+  auditLogs AuditLog[]
+
+  @@map("tenants")
+}
+
+model Company {
+  id                 Int           @id @default(autoincrement())
+  tenantId           Int           @map("tenant_id")
+  name               String        @db.VarChar(255)
+  legalName          String?       @map("legal_name") @db.VarChar(255)
+  code               String        @db.VarChar(50)
+  registrationNumber String?       @map("registration_number") @db.VarChar(100)
+  panVatNumber       String?       @map("pan_vat_number") @db.VarChar(50)
+  email              String?       @db.VarChar(255)
+  phone              String?       @db.VarChar(50)
+  address            String?
+  city               String?       @db.VarChar(100)
+  country            String?       @db.VarChar(100)
+  logo               String?       @db.VarChar(500)
+  alternativeLogo    String?       @map("alternative_logo") @db.VarChar(500)
+  invoiceLogo        String?       @map("invoice_logo") @db.VarChar(500)
+  currency           String        @default("NPR") @db.VarChar(10)
+  timezone           String        @default("Asia/Kathmandu") @db.VarChar(100)
+  dateFormat         String        @default("dd/MM/yyyy") @map("date_format") @db.VarChar(40)
+  calendarSystem     String        @default("AD") @map("calendar_system") @db.VarChar(2)
+  invoiceFooter      String?       @map("invoice_footer")
+  status             CompanyStatus @default(active)
+  createdAt          DateTime      @default(now()) @map("created_at")
+  updatedAt          DateTime      @updatedAt @map("updated_at")
+
+  tenant             Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  settings           CompanySettings?
+  userAccess         UserCompanyAccess[]
+  userRoles          UserCompanyRole[]
+  auditLogs          AuditLog[]
+  appSettings        AppSetting[]
+  numberingSeries    NumberingSeries[]
+  taxRates           TaxRate[]
+  customers          Customer[]
+  suppliers          Supplier[]
+  categories         Category[]
+  brands             Brand[]
+  units              Unit[]
+  items              Item[]
+  priceLists         PriceList[]
+  itemBarcodes       ItemBarcode[]
+  warehouses         Warehouse[]
+  stockBalances      StockBalance[]
+  inventoryMovements InventoryMovement[]
+  stockAdjustments   StockAdjustment[]
+  itemImportBatches  ItemImportBatch[]
+  salesInvoices      SalesInvoice[]
+  salesReturns       SalesReturn[]
+  creditNotes        CreditNote[]
+  purchaseOrders     PurchaseOrder[]
+  goodsReceipts      GoodsReceipt[]
+  purchaseInvoices   PurchaseInvoice[]
+  purchaseReturns    PurchaseReturn[]
+  debitNotes         DebitNote[]
+  cashDrawerSessions CashDrawerSession[]
+  payments           Payment[]
+  paymentGateways    PaymentGateway[]
+  accounts           Account[]
+  fiscalPeriods      FiscalPeriod[]
+  journalEntries     JournalEntry[]
+
+  @@unique([tenantId, code])
+  @@index([tenantId, status])
+  @@map("companies")
+}
 
 model Role {
   id          Int      @id @default(autoincrement())
@@ -97,14 +190,15 @@ model Role {
 
   users           User[]
   rolePermissions RolePermission[]
+  companyRoles    UserCompanyRole[]
 
   @@map("roles")
 }
 
 model Permission {
-  id          Int    @id @default(autoincrement())
-  module      String @db.VarChar(100)
-  action      String @db.VarChar(100)
+  id          Int     @id @default(autoincrement())
+  module      String  @db.VarChar(100)
+  action      String  @db.VarChar(100)
   description String?
 
   rolePermissions RolePermission[]
@@ -124,6 +218,37 @@ model RolePermission {
   @@map("role_permissions")
 }
 
+model UserCompanyAccess {
+  id         Int      @id @default(autoincrement())
+  userId     Int      @map("user_id")
+  companyId  Int      @map("company_id")
+  isDefault  Boolean  @default(false) @map("is_default")
+  assignedAt DateTime @default(now()) @map("assigned_at")
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, companyId])
+  @@index([companyId])
+  @@map("user_company_access")
+}
+
+model UserCompanyRole {
+  id         Int      @id @default(autoincrement())
+  userId     Int      @map("user_id")
+  companyId  Int      @map("company_id")
+  roleId     Int      @map("role_id")
+  assignedAt DateTime @default(now()) @map("assigned_at")
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  role    Role    @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, companyId])
+  @@index([companyId, roleId])
+  @@map("user_company_roles")
+}
+
 model User {
   id            Int        @id @default(autoincrement())
   username      String     @unique @db.VarChar(100)
@@ -131,6 +256,7 @@ model User {
   passwordHash  String     @map("password_hash") @db.VarChar(255)
   fullName      String     @map("full_name") @db.VarChar(255)
   roleId        Int        @map("role_id")
+  tenantId      Int?       @map("tenant_id")
   status        UserStatus @default(active)
   lastLogin     DateTime?  @map("last_login")
   loginAttempts Int        @default(0) @map("login_attempts")
@@ -139,19 +265,22 @@ model User {
   createdAt     DateTime   @default(now()) @map("created_at")
   updatedAt     DateTime   @updatedAt @map("updated_at")
 
-  role          Role @relation(fields: [roleId], references: [id])
-  createdByUser User? @relation("UserCreatedBy", fields: [createdBy], references: [id])
-  createdUsers  User[] @relation("UserCreatedBy")
+  role          Role                @relation(fields: [roleId], references: [id])
+  tenant        Tenant?             @relation(fields: [tenantId], references: [id], onDelete: SetNull)
+  companyAccess UserCompanyAccess[]
+  companyRoles  UserCompanyRole[]
+  createdByUser User?               @relation("UserCreatedBy", fields: [createdBy], references: [id])
+  createdUsers  User[]              @relation("UserCreatedBy")
 
-  auditLogs         AuditLog[]
-  salesInvoices     SalesInvoice[]     @relation("Cashier")
+  auditLogs          AuditLog[]
+  salesInvoices      SalesInvoice[]      @relation("Cashier")
   cashDrawerSessions CashDrawerSession[]
-  journalEntries    JournalEntry[]     @relation("CreatedBy")
-  postedJournals    JournalEntry[]     @relation("PostedBy")
-  stockAdjustments  StockAdjustment[]  @relation("CreatedBy")
-  approvedAdj       StockAdjustment[]  @relation("ApprovedBy")
-  itemPriceHistory  ItemPriceHistory[]
-  purchaseInvoices  PurchaseInvoice[]
+  journalEntries     JournalEntry[]      @relation("CreatedBy")
+  postedJournals     JournalEntry[]      @relation("PostedBy")
+  stockAdjustments   StockAdjustment[]   @relation("CreatedBy")
+  approvedAdj        StockAdjustment[]   @relation("ApprovedBy")
+  itemPriceHistory   ItemPriceHistory[]
+  purchaseInvoices   PurchaseInvoice[]
 
   @@map("users")
 }
@@ -159,6 +288,8 @@ model User {
 model AuditLog {
   id        BigInt   @id @default(autoincrement())
   userId    Int?     @map("user_id")
+  tenantId  Int?     @map("tenant_id")
+  companyId Int?     @map("company_id")
   username  String?  @db.VarChar(100)
   action    String   @db.VarChar(255)
   entity    String   @db.VarChar(100)
@@ -168,7 +299,9 @@ model AuditLog {
   ipAddress String?  @map("ip_address")
   createdAt DateTime @default(now()) @map("created_at")
 
-  user User? @relation(fields: [userId], references: [id])
+  user    User?    @relation(fields: [userId], references: [id])
+  tenant  Tenant?  @relation(fields: [tenantId], references: [id], onDelete: SetNull)
+  company Company? @relation(fields: [companyId], references: [id], onDelete: SetNull)
 
   @@index([entity, entityId])
   @@index([userId])
@@ -182,6 +315,7 @@ model AuditLog {
 
 model CompanySettings {
   id                         Int      @id @default(autoincrement())
+  companyId                  Int      @unique @map("company_id")
   companyName                String   @map("company_name") @db.VarChar(255)
   legalBusinessName          String?  @map("legal_business_name") @db.VarChar(255)
   tradingName                String?  @map("trading_name") @db.VarChar(255)
@@ -231,37 +365,39 @@ model CompanySettings {
   createdAt                  DateTime @default(now()) @map("created_at")
   updatedAt                  DateTime @updatedAt @map("updated_at")
 
-  defaultTaxRate           TaxRate? @relation("CompanyDefaultTax", fields: [defaultTaxRateId], references: [id], onDelete: SetNull)
-  defaultReceivableAccount Account? @relation("CompanyReceivableAccount", fields: [defaultReceivableAccountId], references: [id], onDelete: SetNull)
-  defaultPayableAccount    Account? @relation("CompanyPayableAccount", fields: [defaultPayableAccountId], references: [id], onDelete: SetNull)
-  defaultCashAccount       Account? @relation("CompanyCashAccount", fields: [defaultCashAccountId], references: [id], onDelete: SetNull)
-  defaultBankAccount       Account? @relation("CompanyBankAccount", fields: [defaultBankAccountId], references: [id], onDelete: SetNull)
-  defaultIncomeAccount     Account? @relation("CompanyIncomeAccount", fields: [defaultIncomeAccountId], references: [id], onDelete: SetNull)
-  defaultExpenseAccount    Account? @relation("CompanyExpenseAccount", fields: [defaultExpenseAccountId], references: [id], onDelete: SetNull)
-  defaultStockAccount      Account? @relation("CompanyStockAccount", fields: [defaultStockAccountId], references: [id], onDelete: SetNull)
-  defaultCogsAccount       Account? @relation("CompanyCogsAccount", fields: [defaultCogsAccountId], references: [id], onDelete: SetNull)
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  defaultTaxRate           TaxRate?        @relation("CompanyDefaultTax", fields: [defaultTaxRateId], references: [id], onDelete: SetNull)
+  defaultReceivableAccount Account?        @relation("CompanyReceivableAccount", fields: [defaultReceivableAccountId], references: [id], onDelete: SetNull)
+  defaultPayableAccount    Account?        @relation("CompanyPayableAccount", fields: [defaultPayableAccountId], references: [id], onDelete: SetNull)
+  defaultCashAccount       Account?        @relation("CompanyCashAccount", fields: [defaultCashAccountId], references: [id], onDelete: SetNull)
+  defaultBankAccount       Account?        @relation("CompanyBankAccount", fields: [defaultBankAccountId], references: [id], onDelete: SetNull)
+  defaultIncomeAccount     Account?        @relation("CompanyIncomeAccount", fields: [defaultIncomeAccountId], references: [id], onDelete: SetNull)
+  defaultExpenseAccount    Account?        @relation("CompanyExpenseAccount", fields: [defaultExpenseAccountId], references: [id], onDelete: SetNull)
+  defaultStockAccount      Account?        @relation("CompanyStockAccount", fields: [defaultStockAccountId], references: [id], onDelete: SetNull)
+  defaultCogsAccount       Account?        @relation("CompanyCogsAccount", fields: [defaultCogsAccountId], references: [id], onDelete: SetNull)
   printTemplates           PrintTemplate[]
 
   @@map("company_settings")
 }
 
 model PrintTemplate {
-  id           Int      @id @default(autoincrement())
-  companyId    Int      @map("company_id")
-  branchId     Int?     @map("branch_id")
-  documentType String   @map("document_type") @db.VarChar(50)
-  name         String   @db.VarChar(255)
-  pageSize     String   @default("A4") @map("page_size") @db.VarChar(30)
-  orientation  String   @default("portrait") @db.VarChar(20)
-  status       String   @default("draft") @db.VarChar(20)
-  isDefault    Boolean  @default(false) @map("is_default")
-  isActive     Boolean  @default(true) @map("is_active")
-  configuration Json    @default("{}")
-  createdBy    Int?     @map("created_by")
-  createdAt    DateTime @default(now()) @map("created_at")
-  updatedAt    DateTime @updatedAt @map("updated_at")
+  id            Int      @id @default(autoincrement())
+  companyId     Int      @map("company_id")
+  branchId      Int?     @map("branch_id")
+  documentType  String   @map("document_type") @db.VarChar(50)
+  name          String   @db.VarChar(255)
+  pageSize      String   @default("A4") @map("page_size") @db.VarChar(30)
+  orientation   String   @default("portrait") @db.VarChar(20)
+  status        String   @default("draft") @db.VarChar(20)
+  isDefault     Boolean  @default(false) @map("is_default")
+  isActive      Boolean  @default(true) @map("is_active")
+  configuration Json     @default("{}")
+  createdBy     Int?     @map("created_by")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
 
-  company  CompanySettings @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  company  CompanySettings        @relation(fields: [companyId], references: [id], onDelete: Cascade)
   versions PrintTemplateVersion[]
 
   @@unique([companyId, branchId, documentType, name])
@@ -285,23 +421,31 @@ model PrintTemplateVersion {
 }
 
 model AppSetting {
-  key       String   @id @db.VarChar(255)
+  key       String   @db.VarChar(255)
+  companyId Int      @map("company_id")
   value     String?
   label     String?  @db.VarChar(255)
   updatedAt DateTime @updatedAt @map("updated_at")
 
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@id([companyId, key])
   @@map("app_settings")
 }
 
 model NumberingSeries {
   id          Int     @id @default(autoincrement())
-  seriesCode  String  @unique @map("series_code") @db.VarChar(20)
+  companyId   Int     @map("company_id")
+  seriesCode  String  @map("series_code") @db.VarChar(20)
   prefix      String  @db.VarChar(20)
   lastNumber  BigInt  @default(0) @map("last_number")
   padding     Int     @default(6)
   resetYearly Boolean @default(true) @map("reset_yearly")
   currentYear String? @map("current_year") @db.VarChar(10)
 
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, seriesCode])
   @@map("numbering_series")
 }
 
@@ -310,17 +454,20 @@ model NumberingSeries {
 // ============================================================
 
 model TaxRate {
-  id        Int     @id @default(autoincrement())
-  name      String  @db.VarChar(100)
-  rate      Decimal @db.Decimal(8, 4)
-  isDefault Boolean @default(false) @map("is_default")
-  isActive  Boolean @default(true) @map("is_active")
+  id        Int      @id @default(autoincrement())
+  companyId Int      @map("company_id")
+  name      String   @db.VarChar(100)
+  rate      Decimal  @db.Decimal(8, 4)
+  isDefault Boolean  @default(false) @map("is_default")
+  isActive  Boolean  @default(true) @map("is_active")
   createdAt DateTime @default(now()) @map("created_at")
 
-  items SalesInvoiceItem[]
-  companyDefaultSettings CompanySettings[] @relation("CompanyDefaultTax")
-  purchaseItems PurchaseInvoiceItem[]
+  items                  SalesInvoiceItem[]
+  companyDefaultSettings CompanySettings[]     @relation("CompanyDefaultTax")
+  purchaseItems          PurchaseInvoiceItem[]
+  company                Company               @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
+  @@index([companyId, isActive])
   @@map("tax_rates")
 }
 
@@ -330,10 +477,11 @@ model TaxRate {
 
 model Customer {
   id              Int      @id @default(autoincrement())
-  customerCode    String?  @unique @map("customer_code") @db.VarChar(50)
+  companyId       Int      @map("company_id")
+  customerCode    String?  @map("customer_code") @db.VarChar(50)
   name            String   @db.VarChar(255)
   phone           String?  @db.VarChar(20)
-  phoneNormalized String?  @unique @map("phone_normalized") @db.VarChar(20)
+  phoneNormalized String?  @map("phone_normalized") @db.VarChar(20)
   alternatePhone  String?  @map("alternate_phone") @db.VarChar(20)
   email           String?  @db.VarChar(255)
   address         String?
@@ -353,34 +501,42 @@ model Customer {
   salesReturns  SalesReturn[]
   creditNotes   CreditNote[]
   payments      Payment[]
+  company       Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
+  @@unique([companyId, customerCode])
+  @@unique([companyId, phoneNormalized])
+  @@index([companyId])
   @@index([phoneNormalized])
   @@index([name])
   @@map("customers")
 }
 
 model Supplier {
-  id             Int      @id @default(autoincrement())
-  supplierCode   String?  @unique @map("supplier_code") @db.VarChar(50)
-  name           String   @db.VarChar(255)
-  contactPerson  String?  @map("contact_person") @db.VarChar(255)
-  phone          String?  @db.VarChar(20)
-  email          String?  @db.VarChar(255)
-  address        String?
-  panVatNumber   String?  @map("pan_vat_number") @db.VarChar(50)
-  openingBalance Decimal  @default(0) @map("opening_balance") @db.Decimal(15, 2)
-  paymentTermsDays Int    @default(0) @map("payment_terms_days")
-  isActive       Boolean  @default(true) @map("is_active")
-  createdBy      Int?     @map("created_by")
-  createdAt      DateTime @default(now()) @map("created_at")
-  updatedAt      DateTime @updatedAt @map("updated_at")
+  id               Int      @id @default(autoincrement())
+  companyId        Int      @map("company_id")
+  supplierCode     String?  @map("supplier_code") @db.VarChar(50)
+  name             String   @db.VarChar(255)
+  contactPerson    String?  @map("contact_person") @db.VarChar(255)
+  phone            String?  @db.VarChar(20)
+  email            String?  @db.VarChar(255)
+  address          String?
+  panVatNumber     String?  @map("pan_vat_number") @db.VarChar(50)
+  openingBalance   Decimal  @default(0) @map("opening_balance") @db.Decimal(15, 2)
+  paymentTermsDays Int      @default(0) @map("payment_terms_days")
+  isActive         Boolean  @default(true) @map("is_active")
+  createdBy        Int?     @map("created_by")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
 
   purchaseOrders   PurchaseOrder[]
   goodsReceipts    GoodsReceipt[]
   purchaseInvoices PurchaseInvoice[]
   purchaseReturns  PurchaseReturn[]
   payments         Payment[]
+  company          Company           @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
+  @@unique([companyId, supplierCode])
+  @@index([companyId])
   @@index([name])
   @@map("suppliers")
 }
@@ -391,6 +547,7 @@ model Supplier {
 
 model Category {
   id        Int      @id @default(autoincrement())
+  companyId Int      @map("company_id")
   name      String   @db.VarChar(255)
   parentId  Int?     @map("parent_id")
   isActive  Boolean  @default(true) @map("is_active")
@@ -399,39 +556,48 @@ model Category {
   parent   Category?  @relation("CategoryParent", fields: [parentId], references: [id])
   children Category[] @relation("CategoryParent")
   items    Item[]
+  company  Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
+  @@index([companyId])
   @@map("categories")
 }
 
 model Brand {
-  id       Int     @id @default(autoincrement())
-  name     String  @unique @db.VarChar(255)
-  isActive Boolean @default(true) @map("is_active")
+  id        Int     @id @default(autoincrement())
+  companyId Int     @map("company_id")
+  name      String  @db.VarChar(255)
+  isActive  Boolean @default(true) @map("is_active")
 
-  items Item[]
+  items   Item[]
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
+  @@unique([companyId, name])
   @@map("brands")
 }
 
 model Unit {
   id           Int     @id @default(autoincrement())
-  name         String  @unique @db.VarChar(100)
+  companyId    Int     @map("company_id")
+  name         String  @db.VarChar(100)
   abbreviation String? @db.VarChar(20)
   isActive     Boolean @default(true) @map("is_active")
 
-  items         Item[]
-  conversions   ItemUnitConversion[]
+  items          Item[]
+  conversions    ItemUnitConversion[]
   priceListItems PriceListItem[]
-  salesLines    SalesInvoiceItem[]
-  purchaseLines PurchaseInvoiceItem[]
+  salesLines     SalesInvoiceItem[]
+  purchaseLines  PurchaseInvoiceItem[]
+  company        Company               @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
+  @@unique([companyId, name])
   @@map("units")
 }
 
 model Item {
   id            Int      @id @default(autoincrement())
-  itemCode      String   @unique @map("item_code") @db.VarChar(100)
-  barcode       String?  @unique @db.VarChar(100)
+  companyId     Int      @map("company_id")
+  itemCode      String   @map("item_code") @db.VarChar(100)
+  barcode       String?  @db.VarChar(100)
   name          String   @db.VarChar(500)
   description   String?
   categoryId    Int?     @map("category_id")
@@ -439,8 +605,8 @@ model Item {
   unitId        Int      @map("unit_id")
   taxRateId     Int?     @map("tax_rate_id")
   taxType       TaxType  @default(taxable_exclusive) @map("tax_type")
-  isStockItem    Boolean  @default(true) @map("is_stock_item")
-  purchasePrice  Decimal  @default(0) @map("purchase_price") @db.Decimal(15, 4)
+  isStockItem   Boolean  @default(true) @map("is_stock_item")
+  purchasePrice Decimal  @default(0) @map("purchase_price") @db.Decimal(15, 4)
   sellingPrice  Decimal  @default(0) @map("selling_price") @db.Decimal(15, 4)
   minimumStock  Decimal  @default(0) @map("minimum_stock") @db.Decimal(12, 4)
   reorderLevel  Decimal  @default(0) @map("reorder_level") @db.Decimal(12, 4)
@@ -450,21 +616,24 @@ model Item {
   createdAt     DateTime @default(now()) @map("created_at")
   updatedAt     DateTime @updatedAt @map("updated_at")
 
-  category           Category?          @relation(fields: [categoryId], references: [id])
-  brand              Brand?             @relation(fields: [brandId], references: [id])
-  unit               Unit               @relation(fields: [unitId], references: [id])
-  barcodes           ItemBarcode[]
-  unitConversions    ItemUnitConversion[]
-  priceListPrices    PriceListItem[]
-  priceHistory       ItemPriceHistory[]
-  stockBalances      StockBalance[]
-  inventoryMovements InventoryMovement[]
-  salesInvoiceItems  SalesInvoiceItem[]
-  salesReturnItems   SalesReturnItem[]
+  category             Category?             @relation(fields: [categoryId], references: [id])
+  brand                Brand?                @relation(fields: [brandId], references: [id])
+  unit                 Unit                  @relation(fields: [unitId], references: [id])
+  barcodes             ItemBarcode[]
+  unitConversions      ItemUnitConversion[]
+  priceListPrices      PriceListItem[]
+  priceHistory         ItemPriceHistory[]
+  stockBalances        StockBalance[]
+  inventoryMovements   InventoryMovement[]
+  salesInvoiceItems    SalesInvoiceItem[]
+  salesReturnItems     SalesReturnItem[]
   purchaseInvoiceItems PurchaseInvoiceItem[]
   purchaseReturnItems  PurchaseReturnItem[]
-  adjustmentItems    StockAdjustmentItem[]
+  adjustmentItems      StockAdjustmentItem[]
+  company              Company               @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
+  @@unique([companyId, itemCode])
+  @@unique([companyId, barcode])
   @@index([barcode])
   @@index([itemCode])
   @@index([name])
@@ -488,7 +657,8 @@ model ItemUnitConversion {
 
 model PriceList {
   id          Int      @id @default(autoincrement())
-  code        String   @unique @db.VarChar(50)
+  companyId   Int      @map("company_id")
+  code        String   @db.VarChar(50)
   name        String   @db.VarChar(255)
   description String?
   isDefault   Boolean  @default(false) @map("is_default")
@@ -498,7 +668,9 @@ model PriceList {
 
   items             PriceListItem[]
   salesInvoiceItems SalesInvoiceItem[]
+  company           Company            @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
+  @@unique([companyId, code])
   @@map("price_lists")
 }
 
@@ -522,13 +694,16 @@ model PriceListItem {
 
 model ItemBarcode {
   id        Int      @id @default(autoincrement())
+  companyId Int      @map("company_id")
   itemId    Int      @map("item_id")
-  barcode   String   @unique @db.VarChar(100)
+  barcode   String   @db.VarChar(100)
   isPrimary Boolean  @default(false) @map("is_primary")
   createdAt DateTime @default(now()) @map("created_at")
 
-  item Item @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  item    Item    @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
+  @@unique([companyId, barcode])
   @@index([barcode])
   @@map("item_barcodes")
 }
@@ -544,8 +719,8 @@ model ItemPriceHistory {
   reason      String?
   changedAt   DateTime @default(now()) @map("changed_at")
 
-  item    Item  @relation(fields: [itemId], references: [id])
-  user    User? @relation(fields: [changedBy], references: [id])
+  item Item  @relation(fields: [itemId], references: [id])
+  user User? @relation(fields: [changedBy], references: [id])
 
   @@map("item_price_history")
 }
@@ -556,7 +731,8 @@ model ItemPriceHistory {
 
 model Warehouse {
   id        Int     @id @default(autoincrement())
-  code      String  @unique @db.VarChar(50)
+  companyId Int     @map("company_id")
+  code      String  @db.VarChar(50)
   name      String  @db.VarChar(255)
   address   String?
   isDefault Boolean @default(false) @map("is_default")
@@ -566,12 +742,15 @@ model Warehouse {
   inventoryMovements InventoryMovement[]
   goodsReceipts      GoodsReceipt[]
   stockAdjustments   StockAdjustment[]
+  company            Company             @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
+  @@unique([companyId, code])
   @@map("warehouses")
 }
 
 model StockBalance {
   id          BigInt  @id @default(autoincrement())
+  companyId   Int     @map("company_id")
   itemId      Int     @map("item_id")
   warehouseId Int     @map("warehouse_id")
   quantity    Decimal @default(0) @db.Decimal(12, 4)
@@ -579,6 +758,7 @@ model StockBalance {
 
   item      Item      @relation(fields: [itemId], references: [id])
   warehouse Warehouse @relation(fields: [warehouseId], references: [id])
+  company   Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
   @@unique([itemId, warehouseId])
   @@index([itemId])
@@ -587,6 +767,7 @@ model StockBalance {
 
 model InventoryMovement {
   id            BigInt            @id @default(autoincrement())
+  companyId     Int               @map("company_id")
   itemId        Int               @map("item_id")
   warehouseId   Int               @map("warehouse_id")
   movementType  StockMovementType @map("movement_type")
@@ -600,6 +781,7 @@ model InventoryMovement {
 
   item      Item      @relation(fields: [itemId], references: [id])
   warehouse Warehouse @relation(fields: [warehouseId], references: [id])
+  company   Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
   @@index([itemId])
   @@index([createdAt])
@@ -608,21 +790,23 @@ model InventoryMovement {
 }
 
 model StockAdjustment {
-  id              Int      @id @default(autoincrement())
-  adjNumber       String   @unique @map("adj_number") @db.VarChar(50)
-  warehouseId     Int      @map("warehouse_id")
-  adjustmentDate  DateTime @map("adjustment_date") @db.Date
-  reason          String?
-  status          String   @default("pending") @db.VarChar(20)
-  approvedBy      Int?     @map("approved_by")
-  approvedAt      DateTime? @map("approved_at")
-  createdBy       Int?     @map("created_by")
-  createdAt       DateTime @default(now()) @map("created_at")
+  id             Int       @id @default(autoincrement())
+  companyId      Int       @map("company_id")
+  adjNumber      String    @unique @map("adj_number") @db.VarChar(50)
+  warehouseId    Int       @map("warehouse_id")
+  adjustmentDate DateTime  @map("adjustment_date") @db.Date
+  reason         String?
+  status         String    @default("pending") @db.VarChar(20)
+  approvedBy     Int?      @map("approved_by")
+  approvedAt     DateTime? @map("approved_at")
+  createdBy      Int?      @map("created_by")
+  createdAt      DateTime  @default(now()) @map("created_at")
 
-  warehouse      Warehouse            @relation(fields: [warehouseId], references: [id])
-  approvedByUser User?                @relation("ApprovedBy", fields: [approvedBy], references: [id])
-  createdByUser  User?                @relation("CreatedBy", fields: [createdBy], references: [id])
+  warehouse      Warehouse             @relation(fields: [warehouseId], references: [id])
+  approvedByUser User?                 @relation("ApprovedBy", fields: [approvedBy], references: [id])
+  createdByUser  User?                 @relation("CreatedBy", fields: [createdBy], references: [id])
   items          StockAdjustmentItem[]
+  company        Company               @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
   @@map("stock_adjustments")
 }
@@ -637,39 +821,41 @@ model StockAdjustmentItem {
   unitCost       Decimal? @map("unit_cost") @db.Decimal(15, 4)
 
   adjustment StockAdjustment @relation(fields: [adjustmentId], references: [id])
-  item       Item             @relation(fields: [itemId], references: [id])
+  item       Item            @relation(fields: [itemId], references: [id])
 
   @@map("stock_adjustment_items")
 }
 
 model ItemImportBatch {
-  id          BigInt   @id @default(autoincrement())
-  batchKey    String   @unique @map("batch_key") @db.VarChar(36)
-  fileHash    String   @unique @map("file_hash") @db.VarChar(64)
-  fileName    String   @map("file_name") @db.VarChar(255)
-  status      String   @default("preview") @db.VarChar(20)
-  mode        String?  @db.VarChar(30)
-  updatePrices Boolean @default(true) @map("update_prices")
-  createdBy   Int?     @map("created_by")
-  createdAt   DateTime @default(now()) @map("created_at")
-  completedAt DateTime? @map("completed_at")
+  id           BigInt    @id @default(autoincrement())
+  companyId    Int       @map("company_id")
+  batchKey     String    @unique @map("batch_key") @db.VarChar(36)
+  fileHash     String    @unique @map("file_hash") @db.VarChar(64)
+  fileName     String    @map("file_name") @db.VarChar(255)
+  status       String    @default("preview") @db.VarChar(20)
+  mode         String?   @db.VarChar(30)
+  updatePrices Boolean   @default(true) @map("update_prices")
+  createdBy    Int?      @map("created_by")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  completedAt  DateTime? @map("completed_at")
 
-  rows ItemImportRow[]
+  rows    ItemImportRow[]
+  company Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
   @@index([createdAt])
   @@map("item_import_batches")
 }
 
 model ItemImportRow {
-  id          BigInt   @id @default(autoincrement())
-  batchId     BigInt   @map("batch_id")
-  rowNumber   Int      @map("row_number")
-  payload     Json
-  status      String   @default("pending") @db.VarChar(20)
-  errors      Json?
-  itemId      Int?     @map("item_id")
+  id            BigInt  @id @default(autoincrement())
+  batchId       BigInt  @map("batch_id")
+  rowNumber     Int     @map("row_number")
+  payload       Json
+  status        String  @default("pending") @db.VarChar(20)
+  errors        Json?
+  itemId        Int?    @map("item_id")
   transactionId BigInt? @map("transaction_id")
-  result      Json?
+  result        Json?
 
   batch ItemImportBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
 
@@ -683,38 +869,40 @@ model ItemImportRow {
 // ============================================================
 
 model SalesInvoice {
-  id                  BigInt        @id @default(autoincrement())
-  invoiceNumber       String        @unique @map("invoice_number") @db.VarChar(50)
-  invoiceDate         DateTime      @map("invoice_date") @db.Date
-  customerId          Int           @map("customer_id")
-  subtotal            Decimal       @db.Decimal(15, 2)
-  discountAmount      Decimal       @default(0) @map("discount_amount") @db.Decimal(15, 2)
-  taxableAmount       Decimal       @default(0) @map("taxable_amount") @db.Decimal(15, 2)
-  taxAmount           Decimal       @default(0) @map("tax_amount") @db.Decimal(15, 2)
-  nonTaxableAmount    Decimal       @default(0) @map("non_taxable_amount") @db.Decimal(15, 2)
-  grandTotal          Decimal       @map("grand_total") @db.Decimal(15, 2)
-  paidAmount          Decimal       @default(0) @map("paid_amount") @db.Decimal(15, 2)
-  outstandingAmount   Decimal       @default(0) @map("outstanding_amount") @db.Decimal(15, 2)
-  status              InvoiceStatus @default(confirmed)
-  isCredit            Boolean       @default(false) @map("is_credit")
-  paymentMethod       PaymentMethod? @map("payment_method")
-  dueDate             DateTime?     @map("due_date") @db.Date
-  notes               String?
-  emailNotificationStatus String    @default("pending") @map("email_notification_status") @db.VarChar(20)
-  emailSentAt         DateTime?     @map("email_sent_at")
-  emailNotificationError String?    @map("email_notification_error")
-  cashierId           Int?          @map("cashier_id")
-  cashDrawerSessionId BigInt?       @map("cash_drawer_session_id")
-  idempotencyKey      String?       @unique @map("idempotency_key") @db.VarChar(100)
-  createdAt           DateTime      @default(now()) @map("created_at")
-  updatedAt           DateTime      @updatedAt @map("updated_at")
+  id                      BigInt         @id @default(autoincrement())
+  companyId               Int            @map("company_id")
+  invoiceNumber           String         @unique @map("invoice_number") @db.VarChar(50)
+  invoiceDate             DateTime       @map("invoice_date") @db.Date
+  customerId              Int            @map("customer_id")
+  subtotal                Decimal        @db.Decimal(15, 2)
+  discountAmount          Decimal        @default(0) @map("discount_amount") @db.Decimal(15, 2)
+  taxableAmount           Decimal        @default(0) @map("taxable_amount") @db.Decimal(15, 2)
+  taxAmount               Decimal        @default(0) @map("tax_amount") @db.Decimal(15, 2)
+  nonTaxableAmount        Decimal        @default(0) @map("non_taxable_amount") @db.Decimal(15, 2)
+  grandTotal              Decimal        @map("grand_total") @db.Decimal(15, 2)
+  paidAmount              Decimal        @default(0) @map("paid_amount") @db.Decimal(15, 2)
+  outstandingAmount       Decimal        @default(0) @map("outstanding_amount") @db.Decimal(15, 2)
+  status                  InvoiceStatus  @default(confirmed)
+  isCredit                Boolean        @default(false) @map("is_credit")
+  paymentMethod           PaymentMethod? @map("payment_method")
+  dueDate                 DateTime?      @map("due_date") @db.Date
+  notes                   String?
+  emailNotificationStatus String         @default("pending") @map("email_notification_status") @db.VarChar(20)
+  emailSentAt             DateTime?      @map("email_sent_at")
+  emailNotificationError  String?        @map("email_notification_error")
+  cashierId               Int?           @map("cashier_id")
+  cashDrawerSessionId     BigInt?        @map("cash_drawer_session_id")
+  idempotencyKey          String?        @unique @map("idempotency_key") @db.VarChar(100)
+  createdAt               DateTime       @default(now()) @map("created_at")
+  updatedAt               DateTime       @updatedAt @map("updated_at")
 
-  customer        Customer           @relation(fields: [customerId], references: [id])
-  cashier         User?              @relation("Cashier", fields: [cashierId], references: [id])
-  cashDrawerSession CashDrawerSession? @relation(fields: [cashDrawerSessionId], references: [id])
-  items           SalesInvoiceItem[]
-  salesReturns    SalesReturn[]
+  customer           Customer            @relation(fields: [customerId], references: [id])
+  cashier            User?               @relation("Cashier", fields: [cashierId], references: [id])
+  cashDrawerSession  CashDrawerSession?  @relation(fields: [cashDrawerSessionId], references: [id])
+  items              SalesInvoiceItem[]
+  salesReturns       SalesReturn[]
   paymentAllocations PaymentAllocation[]
+  company            Company             @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
   @@index([invoiceNumber])
   @@index([invoiceDate])
@@ -724,29 +912,29 @@ model SalesInvoice {
 }
 
 model SalesInvoiceItem {
-  id             BigInt   @id @default(autoincrement())
-  invoiceId      BigInt   @map("invoice_id")
-  itemId         Int      @map("item_id")
-  unitId         Int?     @map("unit_id")
-  priceListId    Int?     @map("price_list_id")
-  conversionFactor Decimal @default(1) @map("conversion_factor") @db.Decimal(15, 6)
-  quantity       Decimal  @db.Decimal(12, 4)
-  unitPrice      Decimal  @map("unit_price") @db.Decimal(15, 4)
-  discountPct    Decimal  @default(0) @map("discount_pct") @db.Decimal(8, 4)
-  discountAmount Decimal  @default(0) @map("discount_amount") @db.Decimal(15, 4)
-  taxType        TaxType? @map("tax_type")
-  taxRate        Decimal  @default(0) @map("tax_rate") @db.Decimal(8, 4)
-  taxRateId      Int?     @map("tax_rate_id")
-  taxAmount      Decimal  @default(0) @map("tax_amount") @db.Decimal(15, 4)
-  lineTotal      Decimal  @map("line_total") @db.Decimal(15, 4)
-  costAtSale     Decimal? @map("cost_at_sale") @db.Decimal(15, 4)
-  returnedQty    Decimal  @default(0) @map("returned_qty") @db.Decimal(12, 4)
+  id               BigInt   @id @default(autoincrement())
+  invoiceId        BigInt   @map("invoice_id")
+  itemId           Int      @map("item_id")
+  unitId           Int?     @map("unit_id")
+  priceListId      Int?     @map("price_list_id")
+  conversionFactor Decimal  @default(1) @map("conversion_factor") @db.Decimal(15, 6)
+  quantity         Decimal  @db.Decimal(12, 4)
+  unitPrice        Decimal  @map("unit_price") @db.Decimal(15, 4)
+  discountPct      Decimal  @default(0) @map("discount_pct") @db.Decimal(8, 4)
+  discountAmount   Decimal  @default(0) @map("discount_amount") @db.Decimal(15, 4)
+  taxType          TaxType? @map("tax_type")
+  taxRate          Decimal  @default(0) @map("tax_rate") @db.Decimal(8, 4)
+  taxRateId        Int?     @map("tax_rate_id")
+  taxAmount        Decimal  @default(0) @map("tax_amount") @db.Decimal(15, 4)
+  lineTotal        Decimal  @map("line_total") @db.Decimal(15, 4)
+  costAtSale       Decimal? @map("cost_at_sale") @db.Decimal(15, 4)
+  returnedQty      Decimal  @default(0) @map("returned_qty") @db.Decimal(12, 4)
 
-  invoice  SalesInvoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
-  item     Item         @relation(fields: [itemId], references: [id])
-  unit     Unit?        @relation(fields: [unitId], references: [id])
-  priceList PriceList?  @relation(fields: [priceListId], references: [id], onDelete: SetNull)
-  taxRateRef TaxRate?   @relation(fields: [taxRateId], references: [id])
+  invoice     SalesInvoice      @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  item        Item              @relation(fields: [itemId], references: [id])
+  unit        Unit?             @relation(fields: [unitId], references: [id])
+  priceList   PriceList?        @relation(fields: [priceListId], references: [id], onDelete: SetNull)
+  taxRateRef  TaxRate?          @relation(fields: [taxRateId], references: [id])
   returnItems SalesReturnItem[]
 
   @@index([invoiceId])
@@ -756,42 +944,44 @@ model SalesInvoiceItem {
 }
 
 model SalesReturn {
-  id                BigInt   @id @default(autoincrement())
-  returnNumber      String   @unique @map("return_number") @db.VarChar(50)
-  originalInvoiceId BigInt   @map("original_invoice_id")
-  cashDrawerSessionId BigInt? @map("cash_drawer_session_id")
-  returnDate        DateTime @map("return_date") @db.Date
-  customerId        Int      @map("customer_id")
-  returnReason      String?  @map("return_reason")
-  subtotal          Decimal  @default(0) @db.Decimal(15, 2)
-  taxAmount         Decimal  @default(0) @map("tax_amount") @db.Decimal(15, 2)
-  totalAmount       Decimal  @default(0) @map("total_amount") @db.Decimal(15, 2)
-  refundMethod      String?  @map("refund_method") @db.VarChar(50)
-  refundAmount      Decimal  @default(0) @map("refund_amount") @db.Decimal(15, 2)
-  status            String   @default("completed") @db.VarChar(20)
-  processedBy       Int?     @map("processed_by")
-  createdAt         DateTime @default(now()) @map("created_at")
+  id                  BigInt   @id @default(autoincrement())
+  companyId           Int      @map("company_id")
+  returnNumber        String   @unique @map("return_number") @db.VarChar(50)
+  originalInvoiceId   BigInt   @map("original_invoice_id")
+  cashDrawerSessionId BigInt?  @map("cash_drawer_session_id")
+  returnDate          DateTime @map("return_date") @db.Date
+  customerId          Int      @map("customer_id")
+  returnReason        String?  @map("return_reason")
+  subtotal            Decimal  @default(0) @db.Decimal(15, 2)
+  taxAmount           Decimal  @default(0) @map("tax_amount") @db.Decimal(15, 2)
+  totalAmount         Decimal  @default(0) @map("total_amount") @db.Decimal(15, 2)
+  refundMethod        String?  @map("refund_method") @db.VarChar(50)
+  refundAmount        Decimal  @default(0) @map("refund_amount") @db.Decimal(15, 2)
+  status              String   @default("completed") @db.VarChar(20)
+  processedBy         Int?     @map("processed_by")
+  createdAt           DateTime @default(now()) @map("created_at")
 
-  originalInvoice SalesInvoice     @relation(fields: [originalInvoiceId], references: [id])
+  originalInvoice   SalesInvoice       @relation(fields: [originalInvoiceId], references: [id])
   cashDrawerSession CashDrawerSession? @relation(fields: [cashDrawerSessionId], references: [id])
-  customer        Customer         @relation(fields: [customerId], references: [id])
-  items           SalesReturnItem[]
-  creditNotes     CreditNote[]
+  customer          Customer           @relation(fields: [customerId], references: [id])
+  items             SalesReturnItem[]
+  creditNotes       CreditNote[]
+  company           Company            @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
   @@map("sales_returns")
 }
 
 model SalesReturnItem {
-  id               BigInt            @id @default(autoincrement())
-  returnId         BigInt            @map("return_id")
-  originalItemId   BigInt            @map("original_item_id")
-  itemId           Int               @map("item_id")
-  returnedQty      Decimal           @map("returned_qty") @db.Decimal(12, 4)
-  unitPrice        Decimal           @map("unit_price") @db.Decimal(15, 4)
-  taxAmount        Decimal           @default(0) @map("tax_amount") @db.Decimal(15, 4)
-  lineTotal        Decimal           @map("line_total") @db.Decimal(15, 4)
-  disposition      ReturnDisposition @default(resaleable)
-  costAtSale       Decimal?          @map("cost_at_sale") @db.Decimal(15, 4)
+  id             BigInt            @id @default(autoincrement())
+  returnId       BigInt            @map("return_id")
+  originalItemId BigInt            @map("original_item_id")
+  itemId         Int               @map("item_id")
+  returnedQty    Decimal           @map("returned_qty") @db.Decimal(12, 4)
+  unitPrice      Decimal           @map("unit_price") @db.Decimal(15, 4)
+  taxAmount      Decimal           @default(0) @map("tax_amount") @db.Decimal(15, 4)
+  lineTotal      Decimal           @map("line_total") @db.Decimal(15, 4)
+  disposition    ReturnDisposition @default(resaleable)
+  costAtSale     Decimal?          @map("cost_at_sale") @db.Decimal(15, 4)
 
   salesReturn  SalesReturn      @relation(fields: [returnId], references: [id])
   originalItem SalesInvoiceItem @relation(fields: [originalItemId], references: [id])
@@ -802,6 +992,7 @@ model SalesReturnItem {
 
 model CreditNote {
   id         BigInt   @id @default(autoincrement())
+  companyId  Int      @map("company_id")
   cnNumber   String   @unique @map("cn_number") @db.VarChar(50)
   returnId   BigInt   @map("return_id")
   customerId Int      @map("customer_id")
@@ -812,6 +1003,7 @@ model CreditNote {
 
   salesReturn SalesReturn @relation(fields: [returnId], references: [id])
   customer    Customer    @relation(fields: [customerId], references: [id])
+  company     Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
   @@map("credit_notes")
 }
@@ -821,25 +1013,28 @@ model CreditNote {
 // ============================================================
 
 model PurchaseOrder {
-  id          BigInt   @id @default(autoincrement())
-  poNumber    String   @unique @map("po_number") @db.VarChar(50)
-  supplierId  Int      @map("supplier_id")
-  orderDate   DateTime @map("order_date") @db.Date
+  id           BigInt    @id @default(autoincrement())
+  companyId    Int       @map("company_id")
+  poNumber     String    @unique @map("po_number") @db.VarChar(50)
+  supplierId   Int       @map("supplier_id")
+  orderDate    DateTime  @map("order_date") @db.Date
   expectedDate DateTime? @map("expected_date") @db.Date
-  grandTotal  Decimal  @default(0) @map("grand_total") @db.Decimal(15, 2)
-  status      String   @default("draft") @db.VarChar(20)
-  notes       String?
-  createdBy   Int?     @map("created_by")
-  createdAt   DateTime @default(now()) @map("created_at")
+  grandTotal   Decimal   @default(0) @map("grand_total") @db.Decimal(15, 2)
+  status       String    @default("draft") @db.VarChar(20)
+  notes        String?
+  createdBy    Int?      @map("created_by")
+  createdAt    DateTime  @default(now()) @map("created_at")
 
   supplier      Supplier       @relation(fields: [supplierId], references: [id])
   goodsReceipts GoodsReceipt[]
+  company       Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
   @@map("purchase_orders")
 }
 
 model GoodsReceipt {
   id          BigInt   @id @default(autoincrement())
+  companyId   Int      @map("company_id")
   grnNumber   String   @unique @map("grn_number") @db.VarChar(50)
   supplierId  Int      @map("supplier_id")
   poId        BigInt?  @map("po_id")
@@ -850,11 +1045,12 @@ model GoodsReceipt {
   createdBy   Int?     @map("created_by")
   createdAt   DateTime @default(now()) @map("created_at")
 
-  supplier         Supplier             @relation(fields: [supplierId], references: [id])
-  purchaseOrder    PurchaseOrder?       @relation(fields: [poId], references: [id])
-  warehouse        Warehouse            @relation(fields: [warehouseId], references: [id])
+  supplier         Supplier           @relation(fields: [supplierId], references: [id])
+  purchaseOrder    PurchaseOrder?     @relation(fields: [poId], references: [id])
+  warehouse        Warehouse          @relation(fields: [warehouseId], references: [id])
   items            GoodsReceiptItem[]
   purchaseInvoices PurchaseInvoice[]
+  company          Company            @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
   @@map("goods_receipts")
 }
@@ -873,6 +1069,7 @@ model GoodsReceiptItem {
 
 model PurchaseInvoice {
   id                 BigInt        @id @default(autoincrement())
+  companyId          Int           @map("company_id")
   invoiceNumber      String        @unique @map("invoice_number") @db.VarChar(50)
   supplierInvoiceRef String?       @map("supplier_invoice_ref") @db.VarChar(100)
   supplierId         Int           @map("supplier_id")
@@ -899,6 +1096,7 @@ model PurchaseInvoice {
   items              PurchaseInvoiceItem[]
   purchaseReturns    PurchaseReturn[]
   paymentAllocations PaymentAllocation[]
+  company            Company               @relation(fields: [companyId], references: [id])
 
   @@index([invoiceNumber])
   @@index([invoiceDate])
@@ -907,26 +1105,26 @@ model PurchaseInvoice {
 }
 
 model PurchaseInvoiceItem {
-  id             BigInt   @id @default(autoincrement())
-  invoiceId      BigInt   @map("invoice_id")
-  itemId         Int      @map("item_id")
-  unitId         Int?     @map("unit_id")
-  conversionFactor Decimal @default(1) @map("conversion_factor") @db.Decimal(15, 6)
-  quantity       Decimal  @db.Decimal(12, 4)
-  unitCost       Decimal  @map("unit_cost") @db.Decimal(15, 4)
-  discountPct    Decimal  @default(0) @map("discount_pct") @db.Decimal(8, 4)
-  discountAmount Decimal  @default(0) @map("discount_amount") @db.Decimal(15, 4)
-  taxType        TaxType? @map("tax_type")
-  taxRate        Decimal  @default(0) @map("tax_rate") @db.Decimal(8, 4)
-  taxRateId      Int?     @map("tax_rate_id")
-  taxAmount      Decimal  @default(0) @map("tax_amount") @db.Decimal(15, 4)
-  lineTotal      Decimal  @map("line_total") @db.Decimal(15, 4)
-  returnedQty    Decimal  @default(0) @map("returned_qty") @db.Decimal(12, 4)
+  id               BigInt   @id @default(autoincrement())
+  invoiceId        BigInt   @map("invoice_id")
+  itemId           Int      @map("item_id")
+  unitId           Int?     @map("unit_id")
+  conversionFactor Decimal  @default(1) @map("conversion_factor") @db.Decimal(15, 6)
+  quantity         Decimal  @db.Decimal(12, 4)
+  unitCost         Decimal  @map("unit_cost") @db.Decimal(15, 4)
+  discountPct      Decimal  @default(0) @map("discount_pct") @db.Decimal(8, 4)
+  discountAmount   Decimal  @default(0) @map("discount_amount") @db.Decimal(15, 4)
+  taxType          TaxType? @map("tax_type")
+  taxRate          Decimal  @default(0) @map("tax_rate") @db.Decimal(8, 4)
+  taxRateId        Int?     @map("tax_rate_id")
+  taxAmount        Decimal  @default(0) @map("tax_amount") @db.Decimal(15, 4)
+  lineTotal        Decimal  @map("line_total") @db.Decimal(15, 4)
+  returnedQty      Decimal  @default(0) @map("returned_qty") @db.Decimal(12, 4)
 
-  invoice    PurchaseInvoice @relation(fields: [invoiceId], references: [id])
-  item       Item            @relation(fields: [itemId], references: [id])
-  unit       Unit?           @relation(fields: [unitId], references: [id])
-  taxRateRef TaxRate?        @relation(fields: [taxRateId], references: [id])
+  invoice     PurchaseInvoice      @relation(fields: [invoiceId], references: [id])
+  item        Item                 @relation(fields: [itemId], references: [id])
+  unit        Unit?                @relation(fields: [unitId], references: [id])
+  taxRateRef  TaxRate?             @relation(fields: [taxRateId], references: [id])
   returnItems PurchaseReturnItem[]
 
   @@index([invoiceId])
@@ -935,6 +1133,7 @@ model PurchaseInvoiceItem {
 
 model PurchaseReturn {
   id                BigInt   @id @default(autoincrement())
+  companyId         Int      @map("company_id")
   returnNumber      String   @unique @map("return_number") @db.VarChar(50)
   originalInvoiceId BigInt   @map("original_invoice_id")
   supplierId        Int      @map("supplier_id")
@@ -945,22 +1144,23 @@ model PurchaseReturn {
   createdBy         Int?     @map("created_by")
   createdAt         DateTime @default(now()) @map("created_at")
 
-  originalInvoice PurchaseInvoice   @relation(fields: [originalInvoiceId], references: [id])
-  supplier        Supplier          @relation(fields: [supplierId], references: [id])
+  originalInvoice PurchaseInvoice      @relation(fields: [originalInvoiceId], references: [id])
+  supplier        Supplier             @relation(fields: [supplierId], references: [id])
   items           PurchaseReturnItem[]
   debitNotes      DebitNote[]
+  company         Company              @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
   @@map("purchase_returns")
 }
 
 model PurchaseReturnItem {
-  id          BigInt  @id @default(autoincrement())
-  returnId    BigInt  @map("return_id")
-  originalItemId BigInt @map("original_item_id")
-  itemId      Int     @map("item_id")
-  returnedQty Decimal @map("returned_qty") @db.Decimal(12, 4)
-  unitCost    Decimal @map("unit_cost") @db.Decimal(15, 4)
-  lineTotal   Decimal @map("line_total") @db.Decimal(15, 4)
+  id             BigInt  @id @default(autoincrement())
+  returnId       BigInt  @map("return_id")
+  originalItemId BigInt  @map("original_item_id")
+  itemId         Int     @map("item_id")
+  returnedQty    Decimal @map("returned_qty") @db.Decimal(12, 4)
+  unitCost       Decimal @map("unit_cost") @db.Decimal(15, 4)
+  lineTotal      Decimal @map("line_total") @db.Decimal(15, 4)
 
   purchaseReturn PurchaseReturn      @relation(fields: [returnId], references: [id])
   originalItem   PurchaseInvoiceItem @relation(fields: [originalItemId], references: [id])
@@ -971,6 +1171,7 @@ model PurchaseReturnItem {
 
 model DebitNote {
   id         BigInt   @id @default(autoincrement())
+  companyId  Int      @map("company_id")
   dnNumber   String   @unique @map("dn_number") @db.VarChar(50)
   returnId   BigInt   @map("return_id")
   supplierId Int      @map("supplier_id")
@@ -979,6 +1180,7 @@ model DebitNote {
   createdAt  DateTime @default(now()) @map("created_at")
 
   purchaseReturn PurchaseReturn @relation(fields: [returnId], references: [id])
+  company        Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
   @@map("debit_notes")
 }
@@ -989,6 +1191,7 @@ model DebitNote {
 
 model CashDrawerSession {
   id              BigInt    @id @default(autoincrement())
+  companyId       Int       @map("company_id")
   sessionNumber   String    @unique @map("session_number") @db.VarChar(50)
   cashierId       Int       @map("cashier_id")
   registerName    String    @default("Main Register") @map("register_name") @db.VarChar(100)
@@ -1013,12 +1216,14 @@ model CashDrawerSession {
   salesInvoices SalesInvoice[]
   salesReturns  SalesReturn[]
   payments      Payment[]
+  company       Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
   @@map("cash_drawer_sessions")
 }
 
 model Payment {
   id             BigInt        @id @default(autoincrement())
+  companyId      Int           @map("company_id")
   paymentNumber  String        @unique @map("payment_number") @db.VarChar(50)
   paymentDate    DateTime      @map("payment_date") @db.Date
   paymentType    String        @map("payment_type") @db.VarChar(20)
@@ -1037,21 +1242,22 @@ model Payment {
   idempotencyKey String?       @unique @map("idempotency_key") @db.VarChar(100)
   createdAt      DateTime      @default(now()) @map("created_at")
 
-  customer   Customer?          @relation(fields: [customerId], references: [id])
-  supplier   Supplier?          @relation(fields: [supplierId], references: [id])
-  session    CashDrawerSession? @relation(fields: [sessionId], references: [id])
+  customer    Customer?           @relation(fields: [customerId], references: [id])
+  supplier    Supplier?           @relation(fields: [supplierId], references: [id])
+  session     CashDrawerSession?  @relation(fields: [sessionId], references: [id])
   allocations PaymentAllocation[]
+  company     Company             @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
   @@map("payments")
 }
 
 model PaymentAllocation {
-  id                BigInt  @id @default(autoincrement())
-  paymentId         BigInt  @map("payment_id")
-  invoiceType       String  @map("invoice_type") @db.VarChar(20)
-  salesInvoiceId    BigInt? @map("sales_invoice_id")
-  purchaseInvoiceId BigInt? @map("purchase_invoice_id")
-  allocatedAmount   Decimal @map("allocated_amount") @db.Decimal(15, 2)
+  id                BigInt   @id @default(autoincrement())
+  paymentId         BigInt   @map("payment_id")
+  invoiceType       String   @map("invoice_type") @db.VarChar(20)
+  salesInvoiceId    BigInt?  @map("sales_invoice_id")
+  purchaseInvoiceId BigInt?  @map("purchase_invoice_id")
+  allocatedAmount   Decimal  @map("allocated_amount") @db.Decimal(15, 2)
   createdAt         DateTime @default(now()) @map("created_at")
 
   payment         Payment          @relation(fields: [paymentId], references: [id])
@@ -1063,6 +1269,7 @@ model PaymentAllocation {
 
 model PaymentGateway {
   id          Int      @id @default(autoincrement())
+  companyId   Int      @map("company_id")
   code        String   @unique @db.VarChar(50)
   name        String   @db.VarChar(100)
   provider    String?  @db.VarChar(50)
@@ -1072,6 +1279,7 @@ model PaymentGateway {
   isActive    Boolean  @default(false) @map("is_active")
   configJson  String?  @map("config_json")
   createdAt   DateTime @default(now()) @map("created_at")
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
   @@map("payment_gateways")
 }
@@ -1082,6 +1290,7 @@ model PaymentGateway {
 
 model Account {
   id             Int         @id @default(autoincrement())
+  companyId      Int         @map("company_id")
   accountCode    String      @unique @map("account_code") @db.VarChar(20)
   name           String      @db.VarChar(255)
   accountType    AccountType @map("account_type")
@@ -1092,37 +1301,43 @@ model Account {
   isActive       Boolean     @default(true) @map("is_active")
   createdAt      DateTime    @default(now()) @map("created_at")
 
-  parent   Account?  @relation("AccountParent", fields: [parentId], references: [id])
-  children Account[] @relation("AccountParent")
-  journalLines JournalEntryLine[]
-  companyReceivableSettings CompanySettings[] @relation("CompanyReceivableAccount")
-  companyPayableSettings    CompanySettings[] @relation("CompanyPayableAccount")
-  companyCashSettings       CompanySettings[] @relation("CompanyCashAccount")
-  companyBankSettings       CompanySettings[] @relation("CompanyBankAccount")
-  companyIncomeSettings     CompanySettings[] @relation("CompanyIncomeAccount")
-  companyExpenseSettings    CompanySettings[] @relation("CompanyExpenseAccount")
-  companyStockSettings      CompanySettings[] @relation("CompanyStockAccount")
-  companyCogsSettings       CompanySettings[] @relation("CompanyCogsAccount")
+  parent                    Account?           @relation("AccountParent", fields: [parentId], references: [id])
+  children                  Account[]          @relation("AccountParent")
+  journalLines              JournalEntryLine[]
+  companyReceivableSettings CompanySettings[]  @relation("CompanyReceivableAccount")
+  companyPayableSettings    CompanySettings[]  @relation("CompanyPayableAccount")
+  companyCashSettings       CompanySettings[]  @relation("CompanyCashAccount")
+  companyBankSettings       CompanySettings[]  @relation("CompanyBankAccount")
+  companyIncomeSettings     CompanySettings[]  @relation("CompanyIncomeAccount")
+  companyExpenseSettings    CompanySettings[]  @relation("CompanyExpenseAccount")
+  companyStockSettings      CompanySettings[]  @relation("CompanyStockAccount")
+  companyCogsSettings       CompanySettings[]  @relation("CompanyCogsAccount")
+  company                   Company            @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
+  @@unique([companyId, accountCode])
   @@map("accounts")
 }
 
 model FiscalPeriod {
-  id        Int      @id @default(autoincrement())
-  name      String   @db.VarChar(100)
-  startDate DateTime @map("start_date") @db.Date
-  endDate   DateTime @map("end_date") @db.Date
-  isClosed  Boolean  @default(false) @map("is_closed")
-  closedBy  Int?     @map("closed_by")
+  id        Int       @id @default(autoincrement())
+  companyId Int       @map("company_id")
+  name      String    @db.VarChar(100)
+  startDate DateTime  @map("start_date") @db.Date
+  endDate   DateTime  @map("end_date") @db.Date
+  isClosed  Boolean   @default(false) @map("is_closed")
+  closedBy  Int?      @map("closed_by")
   closedAt  DateTime? @map("closed_at")
 
   journalEntries JournalEntry[]
+  company        Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
+  @@unique([companyId, name])
   @@map("fiscal_periods")
 }
 
 model JournalEntry {
   id             BigInt        @id @default(autoincrement())
+  companyId      Int           @map("company_id")
   voucherNumber  String        @unique @map("voucher_number") @db.VarChar(50)
   voucherDate    DateTime      @map("voucher_date") @db.Date
   voucherType    String?       @map("voucher_type") @db.VarChar(50)
@@ -1135,10 +1350,11 @@ model JournalEntry {
   postedBy       Int?          @map("posted_by")
   createdAt      DateTime      @default(now()) @map("created_at")
 
-  fiscalPeriod     FiscalPeriod?     @relation(fields: [fiscalPeriodId], references: [id])
-  createdByUser    User?             @relation("CreatedBy", fields: [createdBy], references: [id])
-  postedByUser     User?             @relation("PostedBy", fields: [postedBy], references: [id])
-  lines            JournalEntryLine[]
+  fiscalPeriod  FiscalPeriod?      @relation(fields: [fiscalPeriodId], references: [id])
+  createdByUser User?              @relation("CreatedBy", fields: [createdBy], references: [id])
+  postedByUser  User?              @relation("PostedBy", fields: [postedBy], references: [id])
+  lines         JournalEntryLine[]
+  company       Company            @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
   @@index([voucherDate])
   @@index([referenceType, referenceId])

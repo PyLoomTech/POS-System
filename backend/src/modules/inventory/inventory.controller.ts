@@ -136,6 +136,7 @@ export async function createAdjustment(req: AuthRequest, res: Response, next: Ne
 
       return tx.stockAdjustment.create({
         data: {
+          companyId: req.user!.companyId!,
           adjNumber,
           warehouseId: data.warehouseId,
           adjustmentDate: new Date(data.adjustmentDate),
@@ -169,7 +170,7 @@ export async function approveAdjustment(req: AuthRequest, res: Response, next: N
         });
         if (!balance) {
           balance = await tx.stockBalance.create({
-            data: { itemId: line.itemId, warehouseId: adj.warehouseId, quantity: 0, averageCost: line.unitCost || 0 },
+            data: { companyId: req.user!.companyId!, itemId: line.itemId, warehouseId: adj.warehouseId, quantity: 0, averageCost: line.unitCost || 0 },
           });
         }
         await tx.stockBalance.update({
@@ -178,6 +179,7 @@ export async function approveAdjustment(req: AuthRequest, res: Response, next: N
         });
         await tx.inventoryMovement.create({
           data: {
+            companyId: req.user!.companyId!,
             itemId: line.itemId,
             warehouseId: adj.warehouseId,
             movementType: 'adjustment',
@@ -211,6 +213,7 @@ export async function approveAdjustment(req: AuthRequest, res: Response, next: N
           const jvNumber = await getNextNumber('JOURNAL_VOUCHER');
           await tx.journalEntry.create({
             data: {
+              companyId: req.user!.companyId!,
               voucherNumber: jvNumber,
               voucherDate: adj.adjustmentDate,
               voucherType: 'adjustment',

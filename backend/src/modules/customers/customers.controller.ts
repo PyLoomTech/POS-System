@@ -80,6 +80,7 @@ export async function createCustomer(req: AuthRequest, res: Response, next: Next
         idCardImageUrl: data.idCardImageUrl || null,
         openingBalance: data.openingBalance,
         creditLimit: data.creditLimit,
+        companyId: req.user!.companyId!,
         createdBy: req.user?.id,
       },
     });

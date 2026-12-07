@@ -133,6 +133,7 @@ export async function createSalesReturn(req: AuthRequest, res: Response, next: N
 
       const salesReturn = await tx.salesReturn.create({
         data: {
+          companyId: req.user!.companyId!,
           returnNumber,
           originalInvoiceId: invoice.id,
           cashDrawerSessionId: activeShift[0]?.id ?? null,
@@ -171,11 +172,12 @@ export async function createSalesReturn(req: AuthRequest, res: Response, next: N
             });
           } else {
             await tx.stockBalance.create({
-              data: { itemId: line.itemId, warehouseId: warehouse.id, quantity: baseQuantity, averageCost: line.costAtSale || 0 },
+              data: { companyId: req.user!.companyId!, itemId: line.itemId, warehouseId: warehouse.id, quantity: baseQuantity, averageCost: line.costAtSale || 0 },
             });
           }
           await tx.inventoryMovement.create({
             data: {
+              companyId: req.user!.companyId!,
               itemId: line.itemId,
               warehouseId: warehouse.id,
               movementType: 'return_in',
@@ -194,6 +196,7 @@ export async function createSalesReturn(req: AuthRequest, res: Response, next: N
       const cnNumber = await getNextNumber('CREDIT_NOTE');
       await tx.creditNote.create({
         data: {
+          companyId: req.user!.companyId!,
           cnNumber,
           returnId: salesReturn.id,
           customerId: invoice.customerId,
@@ -231,6 +234,7 @@ export async function createSalesReturn(req: AuthRequest, res: Response, next: N
       const jvNumber = await getNextNumber('JOURNAL_VOUCHER');
       await tx.journalEntry.create({
         data: {
+          companyId: req.user!.companyId!,
           voucherNumber: jvNumber,
           voucherDate: new Date(data.returnDate),
           voucherType: 'sales_return',
@@ -324,6 +328,7 @@ export async function createPurchaseReturn(req: AuthRequest, res: Response, next
 
       const purchaseReturn = await tx.purchaseReturn.create({
         data: {
+          companyId: req.user!.companyId!,
           returnNumber,
           originalInvoiceId: invoice.id,
           supplierId: invoice.supplierId,
@@ -358,6 +363,7 @@ export async function createPurchaseReturn(req: AuthRequest, res: Response, next
           }
           await tx.inventoryMovement.create({
             data: {
+              companyId: req.user!.companyId!,
               itemId: line.itemId,
               warehouseId: warehouse.id,
               movementType: 'return_out',
@@ -375,6 +381,7 @@ export async function createPurchaseReturn(req: AuthRequest, res: Response, next
       const dnNumber = await getNextNumber('DEBIT_NOTE');
       await tx.debitNote.create({
         data: {
+          companyId: req.user!.companyId!,
           dnNumber,
           returnId: purchaseReturn.id,
           supplierId: invoice.supplierId,
@@ -396,6 +403,7 @@ export async function createPurchaseReturn(req: AuthRequest, res: Response, next
       const jvNumber = await getNextNumber('JOURNAL_VOUCHER');
       await tx.journalEntry.create({
         data: {
+          companyId: req.user!.companyId!,
           voucherNumber: jvNumber,
           voucherDate: new Date(data.returnDate),
           voucherType: 'purchase_return',

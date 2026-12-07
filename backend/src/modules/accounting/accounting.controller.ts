@@ -111,11 +111,13 @@ export async function createAccount(req: AuthRequest, res: Response, next: NextF
     if (!parsed.success) return next(createError(parsed.error.issues[0].message, 400));
     const data = parsed.data;
 
-    const exists = await prisma.account.findUnique({ where: { accountCode: data.accountCode } });
+    const companyId = req.user!.companyId!;
+    const exists = await prisma.account.findUnique({ where: { companyId_accountCode: { companyId, accountCode: data.accountCode } } });
     if (exists) return next(createError(`Account code '${data.accountCode}' already exists.`, 409));
 
     const account = await prisma.account.create({
       data: {
+        companyId,
         accountCode: data.accountCode,
         name: data.name,
         accountType: data.accountType as any,
@@ -228,6 +230,7 @@ export async function createJournalEntry(req: AuthRequest, res: Response, next: 
 
     const entry = await prisma.journalEntry.create({
       data: {
+        companyId: req.user!.companyId!,
         voucherNumber,
         voucherDate: new Date(data.voucherDate),
         voucherType: data.voucherType || 'manual',
@@ -304,7 +307,7 @@ export async function getTrialBalance(req: Request, res: Response, next: NextFun
 
 export async function listFiscalPeriods(_req: Request, res: Response, next: NextFunction) {
   try {
-    const periods = await prisma.fiscalPeriod.findMany({ orderBy: { startDate: 'desc' } });
+    const periods = await prisma.fiscalPeriod.findMany({ where: { companyId: (_req as AuthRequest).user!.companyId! }, orderBy: { startDate: 'desc' } });
     return res.json({ data: periods });
   } catch (err) { return next(err); }
 }
@@ -317,6 +320,7 @@ export async function createFiscalPeriod(req: AuthRequest, res: Response, next: 
 
     const period = await prisma.fiscalPeriod.create({
       data: {
+        companyId: req.user!.companyId!,
         name: data.name,
         startDate: new Date(data.startDate),
         endDate: new Date(data.endDate),

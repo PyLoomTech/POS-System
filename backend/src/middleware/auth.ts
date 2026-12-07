@@ -9,6 +9,8 @@ export interface AuthRequest extends Request {
     username: string;
     roleId: number;
     roleName: string;
+    tenantId: number | null;
+    companyId: number | null;
   };
 }
 
@@ -37,18 +39,60 @@ export async function authenticate(
     // Verify user still exists and is active
     const user = await prisma.user.findUnique({
       where: { id: payload.userId },
-      include: { role: true },
+      include: {
+        role: true,
+        companyAccess: {
+          include: { company: true },
+          orderBy: [{ isDefault: 'desc' }, { assignedAt: 'asc' }],
+        },
+      },
     });
 
     if (!user || user.status !== 'active') {
       return next(createError('Account not found or deactivated.', 401));
     }
 
+    let companyId: number | null =
+      typeof payload.companyId === 'number' ? payload.companyId : null;
+    const headerCompanyId = req.headers['x-company-id'];
+    if (typeof headerCompanyId === 'string' && /^\d+$/.test(headerCompanyId)) {
+      companyId = Number(headerCompanyId);
+    }
+
+    if (!companyId) {
+      companyId =
+        user.companyAccess.find((access) => access.isDefault)?.companyId ??
+        user.companyAccess[0]?.companyId ??
+        null;
+    }
+
+    const access = companyId
+      ? user.companyAccess.find((item) => item.companyId === companyId)
+      : null;
+    if (companyId && (!access || access.company.status !== 'active')) {
+      return next(createError('Company not found or not accessible.', 403));
+    }
+
+    let effectiveRoleId = user.roleId;
+    let effectiveRoleName = user.role.name;
+    if (companyId) {
+      const companyRole = await prisma.userCompanyRole.findUnique({
+        where: { userId_companyId: { userId: user.id, companyId } },
+        include: { role: true },
+      });
+      if (companyRole) {
+        effectiveRoleId = companyRole.roleId;
+        effectiveRoleName = companyRole.role.name;
+      }
+    }
+
     req.user = {
       id: user.id,
       username: user.username,
-      roleId: user.roleId,
-      roleName: user.role.name,
+      roleId: effectiveRoleId,
+      roleName: effectiveRoleName,
+      tenantId: user.tenantId,
+      companyId,
     };
 
     return next();

@@ -8,6 +8,11 @@ const prisma = new PrismaClient({ adapter });
 
 async function main() {
   console.log('Seeding Pyloom POS database...');
+  const tenant = await prisma.tenant.findUnique({ where: { slug: 'default' } });
+  const defaultCompany = tenant
+    ? await prisma.company.findFirst({ where: { tenantId: tenant.id, code: 'DEFAULT' } })
+    : null;
+  if (!tenant || !defaultCompany) throw new Error('Run the multi-tenant migration before seeding.');
 
   // 1. Roles
   const roles = await Promise.all([
@@ -159,10 +164,28 @@ async function main() {
     console.log('IMPORTANT: Change the default password immediately after first login!');
   }
 
+  const admin = await prisma.user.findUnique({ where: { username: 'admin' } });
+  if (admin) {
+    await prisma.user.update({
+      where: { id: admin.id },
+      data: { tenantId: tenant.id },
+    });
+    await prisma.userCompanyAccess.upsert({
+      where: { userId_companyId: { userId: admin.id, companyId: defaultCompany.id } },
+      update: { isDefault: true },
+      create: { userId: admin.id, companyId: defaultCompany.id, isDefault: true },
+    });
+    await prisma.userCompanyRole.upsert({
+      where: { userId_companyId: { userId: admin.id, companyId: defaultCompany.id } },
+      update: { roleId: superAdminRole.id },
+      create: { userId: admin.id, companyId: defaultCompany.id, roleId: superAdminRole.id },
+    });
+  }
+
   // 5. Tax rates
-  await prisma.taxRate.upsert({ where: { id: 1 }, update: {}, create: { name: 'VAT 13%', rate: 13.00, isDefault: true, isActive: true } });
-  await prisma.taxRate.upsert({ where: { id: 2 }, update: {}, create: { name: 'Zero Rated', rate: 0.00, isDefault: false, isActive: true } });
-  await prisma.taxRate.upsert({ where: { id: 3 }, update: {}, create: { name: 'Non-taxable', rate: 0.00, isDefault: false, isActive: true } });
+  await prisma.taxRate.upsert({ where: { id: 1 }, update: { companyId: defaultCompany.id }, create: { companyId: defaultCompany.id, name: 'VAT 13%', rate: 13.00, isDefault: true, isActive: true } });
+  await prisma.taxRate.upsert({ where: { id: 2 }, update: { companyId: defaultCompany.id }, create: { companyId: defaultCompany.id, name: 'Zero Rated', rate: 0.00, isDefault: false, isActive: true } });
+  await prisma.taxRate.upsert({ where: { id: 3 }, update: { companyId: defaultCompany.id }, create: { companyId: defaultCompany.id, name: 'Non-taxable', rate: 0.00, isDefault: false, isActive: true } });
   console.log('Tax rates seeded.');
 
   // 6. Units
@@ -171,22 +194,27 @@ async function main() {
     ['Gram','g'],['Liter','Ltr'],['Meter','m'],['Dozen','Dz'],['Set','Set'],
   ];
   for (const [name, abbreviation] of units) {
-    await prisma.unit.upsert({ where: { name }, update: {}, create: { name, abbreviation } });
+    await prisma.unit.upsert({
+      where: { companyId_name: { companyId: defaultCompany.id, name } },
+      update: {},
+      create: { companyId: defaultCompany.id, name, abbreviation },
+    });
   }
   console.log('Units seeded.');
 
   // 7. Warehouse
   await prisma.warehouse.upsert({
-    where: { code: 'MAIN' },
+    where: { companyId_code: { companyId: defaultCompany.id, code: 'MAIN' } },
     update: {},
-    create: { code: 'MAIN', name: 'Main Store', isDefault: true, isActive: true },
+    create: { companyId: defaultCompany.id, code: 'MAIN', name: 'Main Store', isDefault: true, isActive: true },
   });
   console.log('Warehouse seeded.');
 
   await prisma.priceList.upsert({
-    where: { code: 'DEFAULT' },
+    where: { companyId_code: { companyId: defaultCompany.id, code: 'DEFAULT' } },
     update: { isActive: true },
     create: {
+      companyId: defaultCompany.id,
       code: 'DEFAULT',
       name: 'Default Price List',
       description: 'Default retail price list using item selling prices.',
@@ -197,9 +225,9 @@ async function main() {
   console.log('Default price list seeded.');
 
   // 8. Walk-in customer
-  const walkin = await prisma.customer.findFirst({ where: { isWalkin: true } });
+  const walkin = await prisma.customer.findFirst({ where: { companyId: defaultCompany.id, isWalkin: true } });
   if (!walkin) {
-    await prisma.customer.create({ data: { name: 'Walk-in Customer', isWalkin: true, customerCode: 'WALKIN' } });
+    await prisma.customer.create({ data: { companyId: defaultCompany.id, name: 'Walk-in Customer', isWalkin: true, customerCode: 'WALKIN' } });
   }
   console.log('Walk-in customer seeded.');
 
@@ -212,9 +240,9 @@ async function main() {
   ];
   for (const [seriesCode, prefix] of series) {
     await prisma.numberingSeries.upsert({
-      where: { seriesCode },
+      where: { companyId_seriesCode: { companyId: defaultCompany.id, seriesCode } },
       update: {},
-      create: { seriesCode, prefix, lastNumber: 0, padding: 6, resetYearly: true },
+      create: { companyId: defaultCompany.id, seriesCode, prefix, lastNumber: 0, padding: 6, resetYearly: true },
     });
   }
   console.log('Numbering series seeded.');
@@ -264,12 +292,15 @@ async function main() {
   // Insert in order (parents first)
   for (const a of accountDefs) {
     const parentId = a.parent
-      ? (await prisma.account.findUnique({ where: { accountCode: a.parent } }))?.id
+      ? (await prisma.account.findUnique({
+          where: { companyId_accountCode: { companyId: defaultCompany.id, accountCode: a.parent } },
+        }))?.id
       : null;
     await prisma.account.upsert({
-      where: { accountCode: a.code },
-      update: {},
+      where: { companyId_accountCode: { companyId: defaultCompany.id, accountCode: a.code } },
+      update: { companyId: defaultCompany.id },
       create: {
+        companyId: defaultCompany.id,
         accountCode: a.code,
         name: a.name,
         accountType: a.type as any,
@@ -282,10 +313,13 @@ async function main() {
   console.log('Chart of accounts seeded.');
 
   // 11. Default company settings
-  const co = await prisma.companySettings.findFirst();
+  const co = await prisma.companySettings.findUnique({
+    where: { companyId: defaultCompany.id },
+  });
   if (!co) {
     await prisma.companySettings.create({
       data: {
+        companyId: defaultCompany.id,
         companyName: 'My Retail Store',
         currencyCode: 'NPR',
         timezone: 'Asia/Kathmandu',
@@ -297,10 +331,13 @@ async function main() {
 
   // 12. Default fiscal period (current year)
   const year = new Date().getFullYear();
-  const fpExists = await prisma.fiscalPeriod.findFirst({ where: { name: `FY ${year}/${year + 1}` } });
+  const fpExists = await prisma.fiscalPeriod.findFirst({
+    where: { companyId: defaultCompany.id, name: `FY ${year}/${year + 1}` },
+  });
   if (!fpExists) {
     await prisma.fiscalPeriod.create({
       data: {
+        companyId: defaultCompany.id,
         name: `FY ${year}/${year + 1}`,
         startDate: new Date(`${year}-01-01`),
         endDate: new Date(`${year + 1}-12-31`),

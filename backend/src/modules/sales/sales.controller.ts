@@ -195,6 +195,7 @@ export async function createSalesInvoice(req: AuthRequest, res: Response, next: 
       // Create invoice
       const invoice = await tx.salesInvoice.create({
         data: {
+          companyId: req.user!.companyId!,
           invoiceNumber,
           invoiceDate: new Date(data.invoiceDate),
           customerId: data.customerId,
@@ -248,6 +249,7 @@ export async function createSalesInvoice(req: AuthRequest, res: Response, next: 
 
           await tx.inventoryMovement.create({
             data: {
+              companyId: req.user!.companyId!,
               itemId: li.itemId,
               warehouseId: balance.warehouseId,
               movementType: 'sale',
@@ -268,6 +270,7 @@ export async function createSalesInvoice(req: AuthRequest, res: Response, next: 
 
       await tx.journalEntry.create({
         data: {
+          companyId: req.user!.companyId!,
           voucherNumber: jvNumber,
           voucherDate: new Date(data.invoiceDate),
           voucherType: 'sales',

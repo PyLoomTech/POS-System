@@ -1,0 +1,777 @@
+PYLOOM POS SYSTEM - COMPLETE INVENTORY
+Generated: 2026-12-04
+Repository: PyLoomTech/POS-System
+Workspace: D:\Pyloom POS System\POS-System
+
+1. RUNTIME STATUS
+-----------------
+- Application: Pyloom POS v1.0
+- Frontend: http://localhost:5173
+- Point of Sale: http://localhost:5173/pos
+- Backend API: http://localhost:3000
+- API health endpoint: http://localhost:3000/health
+- Health result: status=ok, service=Pyloom POS API, version=1.0.0
+- Health timezone: Asia/Kathmandu
+- Currency: NPR (Nepalese Rupees)
+- VAT: 13% default
+- Frontend status: HTTP 200
+- Backend health status: HTTP 200
+- Git branch: main
+- Working tree: clean
+
+2. TECHNOLOGY STACK
+-------------------
+Frontend:
+- React 19
+- React Router 7
+- TypeScript
+- Vite 8
+- Tailwind CSS 4
+- shadcn/ui-style components
+- Axios
+- Lucide icons
+- Nepali date converter
+- QR code React
+
+Backend:
+- Node.js
+- Express 5
+- TypeScript
+- Prisma ORM 7
+- PostgreSQL
+- JWT authentication
+- bcrypt password hashing
+- Zod validation
+- Decimal.js
+- Multer uploads
+- Nodemailer SMTP email
+- ExcelJS
+- Helmet
+- CORS
+- Morgan logging
+- Express rate limiting
+- Node cron
+
+Database:
+- PostgreSQL 12 compatible
+- Database name: pyloom_pos
+- Database port: 5432
+- Prisma migrations
+
+3. FRONTEND PAGES AND ROUTES
+----------------------------
+- /login - Login
+- / - Dashboard
+- /pos - Point of Sale
+- /sales - Sales invoices
+- /returns - Sales and purchase returns
+- /payments - Payments
+- /shifts - Cashier shift management
+- /customers - Customer management
+- /suppliers - Supplier management
+- /items - Item catalog
+- /item-import - Bulk item import
+- /price-lists-uom - Price lists and unit conversions
+- /categories - Categories, brands, and units
+- /inventory - Inventory and stock adjustments
+- /purchases - Purchases
+- /accounting - Chart of accounts, journal, trial balance, fiscal periods, financial reports
+- /reports - Reporting workspace
+- /users - Users and role permissions
+- /settings - System settings
+- /company - Company management
+- * - Not found page
+
+4. NAVIGATION MODULES
+---------------------
+Sell:
+- Dashboard
+- Point of Sale
+- Invoices
+- Returns
+- Customers
+
+Buy:
+- Purchases
+- Suppliers
+
+Stock:
+- Items
+- Categories
+- Inventory
+- Price Lists and UOM
+- Bulk Item Import
+
+Money:
+- Payments
+- Cashier Shifts
+- Accounting
+- Reports
+
+Admin:
+- Users
+- Company Management
+- Settings
+
+Navigation is permission-filtered. The backend independently enforces permissions.
+
+5. AVAILABLE FEATURES
+---------------------
+Authentication and security:
+- JWT login, logout, refresh, current-user lookup
+- Change password
+- Account locking and login attempt tracking
+- Role-based permission checks
+- Super Administrator bypass
+- Route protection
+- API rate limiting
+- Helmet security headers
+- CORS restrictions
+- Audit logging
+
+Point of Sale:
+- Barcode/item search
+- Shopping cart
+- Customer selection
+- Walk-in customer support
+- Item price and tax handling
+- Cash, bank transfer, card, digital wallet, QR, customer credit, and split payments
+- Sales invoice creation
+- Daily sales summary
+- Sales invoice cancellation
+- Sales invoice email delivery and resend
+- Checkout receipt
+- Payment allocation
+- Shift awareness
+
+Sales:
+- Sales invoice listing and detail
+- Invoice status: draft, confirmed, cancelled, returned
+- Invoice cancellation
+- Invoice email resend
+- Sales return processing
+
+Purchases:
+- Purchase invoice creation
+- Purchase invoice listing
+- Purchase invoice detail
+
+Returns:
+- Sales return list and detail
+- Sales return creation
+- Purchase return list
+- Purchase return creation
+- Return dispositions: resaleable, damaged, expired, write-off
+
+Customers:
+- Customer create, edit, view
+- Customer identity card support
+- Walk-in customer
+- Document uploads
+- Customer ledger
+- Customer statement
+- Customer outstanding balance
+- Excel export
+
+Suppliers:
+- Supplier create, edit, view
+- Supplier ledger
+- Supplier outstanding balance
+
+Items:
+- Item create, edit, view
+- Item search
+- Item image upload
+- Barcode lookup
+- Categories
+- Brands
+- Units
+- Unit conversions
+- Tax rates
+- Price history
+- Price lists
+- Item barcodes
+
+Bulk item import:
+- CSV and XLSX preview
+- Confirmed batch import
+- Opening stock and material receipt semantics
+- Optional stock quantity
+- Optional valuation rate and selling price updates
+- Warehouse selection
+- Persistent batch ID
+- Duplicate posting prevention
+- Row-level reporting
+- CSV import report download
+
+Inventory:
+- Warehouse list
+- Stock levels
+- Item stock ledger
+- Low-stock alerts
+- Stock adjustments
+- Stock adjustment approval
+- Stock movement history
+- Stock movements: purchase, sale, return in, return out, adjustment, transfer, opening
+
+Payments:
+- Payment listing and detail
+- Customer and supplier outstanding balances
+- Customer/supplier payment creation
+- Payment methods and statuses
+- Payment allocation
+
+Cashier shifts:
+- Current shift lookup
+- Open shift
+- Shift history
+- Close shift
+
+Accounting:
+- Chart of accounts
+- Create and update accounts
+- Account ledgers
+- Journal entries
+- Draft, posted, and cancelled journals
+- Trial balance
+- Fiscal periods
+- Fiscal period closing
+- Accounting financial reports
+
+Reports:
+- Sales summary
+- Sales register
+- Sales by item
+- Sales by category
+- Sales by customer
+- Sales by cashier
+- Sales return register
+- Purchase summary
+- Low-stock report
+- Inventory movement history
+- Profit and loss
+- Stock valuation
+- VAT report
+- Receivables
+- Payables
+- Day book
+- XLSX export
+- Workspace report options
+
+Company management and settings:
+- Company profile
+- Legal/trading names
+- Company, alternative, and invoice logos
+- Date calendar system: AD/BS
+- Date format
+- Language
+- Currency and timezone
+- Invoice footer
+- Nepali calendar setting
+- Print template foundation
+- Print template list, preview, create, update, publish, restore, and delete
+- Print template versions
+- General application settings
+- Numbering series
+
+Users and administration:
+- List, create, view, edit, and deactivate users
+- Reset user password
+- Role management
+- Role permissions
+- Permission administration
+- Seeded roles:
+  - Super Administrator
+  - Administrator
+  - Manager
+  - Cashier
+  - Accountant
+  - Inventory Manager
+  - Purchase Officer
+
+Dashboard:
+- Sales and inventory statistics
+- Dashboard analytics
+
+6. BACKEND API ROUTES
+---------------------
+Base URL: /api/v1
+
+Auth:
+- POST /auth/login
+- POST /auth/logout
+- GET /auth/me
+- POST /auth/change-password
+- POST /auth/refresh
+
+Users:
+- GET /users/roles
+- PUT /users/roles/:id/permissions
+- GET /users/permissions
+- GET /users
+- POST /users
+- GET /users/:id
+- PUT /users/:id
+- PATCH /users/:id/deactivate
+- POST /users/:id/reset-password
+
+Customers:
+- GET /customers
+- POST /customers
+- POST /customers/upload-document
+- GET /customers/export/excel
+- GET /customers/walk-in
+- GET /customers/:id
+- PUT /customers/:id
+- GET /customers/:id/ledger
+- GET /customers/:id/statement
+
+Suppliers:
+- GET /suppliers
+- POST /suppliers
+- GET /suppliers/:id
+- PUT /suppliers/:id
+- GET /suppliers/:id/ledger
+
+Categories:
+- GET /categories
+- POST /categories
+- PUT /categories/:id
+- GET /categories/brands
+- POST /categories/brands
+- GET /categories/units
+- POST /categories/units
+
+Items:
+- POST /items/import/preview
+- POST /items/import/confirm
+- GET /items/import/:batchId
+- GET /items
+- POST /items
+- POST /items/upload-image
+- GET /items/search
+- GET /items/tax-rates
+- GET /items/price-lists
+- POST /items/price-lists
+- GET /items/barcode/:barcode
+- GET /items/:id
+- PUT /items/:id
+
+Inventory:
+- GET /inventory/warehouses
+- GET /inventory/stock
+- GET /inventory/stock/:itemId/ledger
+- GET /inventory/low-stock
+- POST /inventory/adjustments
+- POST /inventory/adjustments/:id/approve
+
+Purchases:
+- GET /purchases
+- POST /purchases
+- GET /purchases/:id
+
+Sales:
+- GET /sales
+- POST /sales
+- GET /sales/daily-summary
+- GET /sales/:id
+- POST /sales/:id/email
+- POST /sales/:id/cancel
+
+Returns:
+- GET /returns/sales
+- GET /returns/sales/:id
+- POST /returns/sales
+- GET /returns/purchases
+- POST /returns/purchases
+
+Payments:
+- GET /payments/outstanding/customers
+- GET /payments/outstanding/suppliers
+- GET /payments
+- GET /payments/:id
+- POST /payments
+
+Accounting:
+- GET /accounting/accounts
+- POST /accounting/accounts
+- PUT /accounting/accounts/:id
+- GET /accounting/accounts/:id/ledger
+- GET /accounting/journal
+- POST /accounting/journal
+- GET /accounting/trial-balance
+- GET /accounting/fiscal-periods
+- POST /accounting/fiscal-periods
+- POST /accounting/fiscal-periods/:id/close
+
+Reports:
+- POST /reports/export/xlsx
+- GET /reports/sales-summary
+- GET /reports/sales-register
+- GET /reports/sales-by-item
+- GET /reports/sales-by-category
+- GET /reports/sales-by-customer
+- GET /reports/sales-by-cashier
+- GET /reports/sales-return-register
+- GET /reports/purchase-summary
+- GET /reports/low-stock
+- GET /reports/inventory-movements
+- GET /reports/profit-loss
+- GET /reports/stock-valuation
+- GET /reports/vat-report
+- GET /reports/receivables
+- GET /reports/payables
+- GET /reports/day-book
+- GET /reports/workspace/:report
+- GET /reports/workspace-options/:type
+
+Settings:
+- GET /settings/company
+- GET /settings/company/options
+- PUT /settings/company
+- POST /settings/company/logo
+- POST /settings/company/alternative-logo
+- POST /settings/company/invoice-logo
+- GET /settings/print-templates
+- POST /settings/print-templates
+- GET /settings/print-templates/:id/preview
+- GET /settings/print-templates/:id
+- PUT /settings/print-templates/:id
+- POST /settings/print-templates/:id/publish
+- POST /settings/print-templates/:id/restore
+- DELETE /settings/print-templates/:id
+- GET /settings
+- PUT /settings
+
+Dashboard:
+- GET /dashboard/stats
+- GET /dashboard/analytics
+
+Shifts:
+- GET /shifts/current
+- POST /shifts
+- GET /shifts
+- POST /shifts/:id/close
+
+Health:
+- GET /health
+
+7. DATABASE ENTITIES
+--------------------
+Enums:
+- UserStatus
+- InvoiceStatus
+- PaymentMethod
+- PaymentStatus
+- StockMovementType
+- JournalStatus
+- AccountType
+- TaxType
+- ReturnDisposition
+
+Models:
+- Role
+- Permission
+- RolePermission
+- User
+- AuditLog
+- CompanySettings
+- PrintTemplate
+- PrintTemplateVersion
+- AppSetting
+- NumberingSeries
+- TaxRate
+- Customer
+- Supplier
+- Category
+- Brand
+- Unit
+- Item
+- ItemUnitConversion
+- PriceList
+- PriceListItem
+- ItemBarcode
+- ItemPriceHistory
+- Warehouse
+- StockBalance
+- InventoryMovement
+- StockAdjustment
+- StockAdjustmentItem
+- ItemImportBatch
+- ItemImportRow
+- SalesInvoice
+- SalesInvoiceItem
+- SalesReturn
+- SalesReturnItem
+- CreditNote
+- PurchaseOrder
+- GoodsReceipt
+- GoodsReceiptItem
+- PurchaseInvoice
+- PurchaseInvoiceItem
+- PurchaseReturn
+- PurchaseReturnItem
+- DebitNote
+- CashDrawerSession
+- Payment
+- PaymentAllocation
+- PaymentGateway
+- Account
+- FiscalPeriod
+- JournalEntry
+- JournalEntryLine
+
+8. SEEDED DEFAULT DATA
+----------------------
+Default administrator:
+- Username: admin
+- Password: Admin@2081
+- Full name: System Administrator
+- Email: admin@pyloom.com
+- Role: Super Administrator
+- Security note: change the default password after first login
+
+Tax rates:
+- VAT 13% - default
+- Zero Rated
+- Non-taxable
+
+Units:
+- Piece / Pcs
+- Packet / Pkt
+- Box / Box
+- Kilogram / Kg
+- Gram / g
+- Liter / Ltr
+- Meter / m
+- Dozen / Dz
+- Set / Set
+
+Warehouse:
+- Main Store
+- Code: MAIN
+- Default warehouse
+
+Price list:
+- Default Price List
+- Code: DEFAULT
+- Default and active
+
+Walk-in customer:
+- Walk-in Customer
+- Code: WALKIN
+
+Numbering series:
+- Sales invoice: SI
+- Purchase invoice: PI
+- Sales return: SR
+- Purchase return: PR
+- Journal voucher: JV
+- Receipt voucher: RV
+- Payment voucher: PV
+- Credit note: CN
+- Debit note: DN
+- Cash session: CS
+- Stock adjustment: SA
+
+Chart of accounts includes:
+- Assets
+- Current Assets
+- Cash in Hand
+- Bank Account
+- Accounts Receivable
+- Inventory
+- Prepaid Expenses
+- Fixed Assets
+- Equipment
+- Liabilities
+- Current Liabilities
+- Accounts Payable
+- VAT Payable
+- Customer Credit Liability
+- Equity
+- Owner Capital
+- Retained Earnings
+- Opening Balance Equity
+- Revenue
+- Sales Revenue
+- Sales Returns
+- Sales Discounts
+- Other Income
+- Cost of Sales
+- Cost of Goods Sold
+- Inventory Adjustments
+- Expenses
+- Rent Expense
+- Salary Expense
+- Utilities Expense
+- Bank Charges
+- Other Expenses
+
+Default company:
+- Name: My Retail Store
+- Currency: NPR
+- Timezone: Asia/Kathmandu
+- Invoice footer: Thank you for your business!
+
+Default fiscal period:
+- FY current-year/current-year+1
+- Default dates use January 1 of the current year through December 31 of the next year
+- Open, not closed
+
+9. EMAIL AND PRINT SUPPORT
+--------------------------
+Outgoing sales invoice email:
+- SMTP host, port, secure mode
+- SMTP username and password
+- Sender address
+- Customer email delivery
+- Delivery result shown on checkout receipt
+- Cashier resend/retry support
+
+Print support:
+- Print template management
+- Template previews
+- Published/restore versions
+- Invoice logo support
+- Alternative and company logos
+
+10. FILE AND DIRECTORY STRUCTURE
+--------------------------------
+Project folders:
+- frontend
+- backend
+- scripts
+- docs
+- reports
+- uploads
+- database
+- backups
+
+Frontend source:
+- src/pages
+- src/components
+- src/context
+- src/hooks
+- src/lib
+- src/types
+
+Backend source:
+- src/modules
+- src/middleware
+- src/config
+- src/utils
+
+Backend modules:
+- auth
+- users
+- customers
+- suppliers
+- categories
+- items
+- inventory
+- purchases
+- sales
+- returns
+- payments
+- accounting
+- reports
+- settings
+- dashboard
+- shifts
+
+Database:
+- prisma/schema.prisma
+- prisma/seed.ts
+- prisma/migrations
+
+11. PROJECT SCRIPTS
+-------------------
+Frontend:
+- npm run dev
+- npm run build
+- npm run lint
+- npm run preview
+
+Backend:
+- npm run dev
+- npm run build
+- npm run start
+- npm run prisma:generate
+- npm run prisma:migrate
+- npm run prisma:migrate:deploy
+- npm run prisma:studio
+- npm run seed
+- npm test
+
+PowerShell:
+- scripts/start.ps1 - starts frontend and backend
+- scripts/setup.ps1 - initial PostgreSQL and .env setup
+- scripts/backup.ps1 - database backup
+- scripts/restore.ps1 - database restore
+
+12. CONFIGURATION
+-----------------
+Backend environment settings:
+- DATABASE_URL
+- JWT_SECRET
+- JWT_EXPIRES_IN
+- PORT
+- NODE_ENV
+- UPLOAD_DIR
+- REPORTS_DIR
+- BACKUPS_DIR
+- TIMEZONE
+- CURRENCY
+- SMTP_HOST
+- SMTP_PORT
+- SMTP_SECURE
+- SMTP_USER
+- SMTP_PASS
+- SMTP_FROM
+
+Frontend port: 5173
+Backend port: 3000
+Upload directory: D:/Pyloom POS System/uploads
+Reports directory: D:/Pyloom POS System/reports/generated
+Backup directory: D:/Pyloom POS System/backups
+
+13. SOURCE INVENTORY
+--------------------
+Workspace source files outside node_modules, dist, and .git:
+- 51 .ts files
+- 38 .tsx files
+- 14 .sql files
+- 10 .json files
+- 4 PowerShell .ps1 files
+- 2 Markdown .md files
+- 2 SVG files
+- 1 CSS file
+- 1 HTML file
+- 1 .env file
+- 1 .env.example file
+- 1 Prisma .prisma file
+- 1 TOML file
+- 1 YAML file
+
+14. DOCUMENTATION AND TESTING
+-----------------------------
+Documentation currently present:
+- README.md
+- docs/database_schema.sql
+- frontend/README.md
+
+Testing scripts:
+- Backend Jest test script is configured
+- A dedicated tests directory is not present in the visible workspace
+
+15. IMPORTANT DEFAULT CREDENTIALS AND SECURITY NOTES
+-----------------------------------------------------
+- URL: http://localhost:5173/login
+- Username: admin
+- Password: Admin@2081
+- Change this password immediately after login
+- Do not commit real database passwords, JWT secrets, or SMTP credentials
+- Local SMTP settings are optional until properly configured
+
+END OF INVENTORY

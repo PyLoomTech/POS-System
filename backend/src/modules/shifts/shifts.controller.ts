@@ -201,6 +201,7 @@ export async function openShift(req: AuthRequest, res: Response, next: NextFunct
 
     const shift = await prisma.cashDrawerSession.create({
       data: {
+        companyId: req.user!.companyId!,
         sessionNumber: `SHIFT-${new Date().toISOString().slice(0, 10).replaceAll('-', '')}-${randomUUID().slice(0, 8).toUpperCase()}`,
         cashierId: req.user!.id,
         registerName: data.registerName,

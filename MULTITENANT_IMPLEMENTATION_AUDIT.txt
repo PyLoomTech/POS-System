@@ -1,0 +1,143 @@
+PYLOOM POS MULTI-TENANT IMPLEMENTATION AUDIT
+Generated: 2026-12-04
+
+SCOPE
+-----
+Repository: PyLoomTech/POS-System
+Workspace: D:\Pyloom POS System\POS-System
+
+EXISTING COMPANY FUNCTIONALITY
+------------------------------
+- CompanySettings is the only existing company profile model.
+- It stores company identity, logos, addresses, currency, timezone, language,
+  calendar, fiscal-year settings, invoice defaults and print settings.
+- PrintTemplate already stores company_id and is related to CompanySettings.
+- Existing company defaults include tax and chart-of-account references.
+- No tenant, company list, company switching or user-company access exists.
+- All existing users belong to one global role; no company-scoped role assignment exists.
+
+AUTHENTICATION AND STATE
+------------------------
+- Login validates a global user and creates JWT access/refresh tokens.
+- Access tokens contain userId, username and roleId.
+- authenticate() reloads the user and role from Prisma.
+- authorize() uses the global role unless the role name is Super Administrator.
+- Frontend stores JWT tokens in localStorage and sends Authorization Bearer headers.
+- AuthContext loads /auth/me and exposes role and permissions.
+- Axios has no active-company header or company-switch state.
+
+DATABASE RELATIONSHIPS
+----------------------
+- CompanySettings is singleton/global in application queries.
+- PrintTemplate is company_id FK to CompanySettings.
+- Tax, customer, supplier, item, warehouse, accounting and document entities are global.
+- Sales, purchase, inventory, payment, shift and journal records are not scoped.
+- NumberingSeries and AppSetting are global unique/name keyed.
+- Brand, Unit and Account codes/names have global uniqueness.
+- Existing migrations do not contain tenant or company ownership.
+
+TABLES REQUIRING COMPANY OWNERSHIP
+----------------------------------
+- Company settings/profile
+- Audit logs
+- Tax rates
+- Customers
+- Suppliers
+- Categories
+- Brands
+- Units
+- Items
+- Unit conversions
+- Price lists and price-list items
+- Barcodes
+- Item price history
+- Warehouses
+- Stock balances
+- Inventory movements
+- Stock adjustments
+- Item import batches/rows
+- Sales invoices/items/returns/credit notes
+- Purchase orders/receipts/invoices/returns/debit notes
+- Cash drawer sessions
+- Payments and allocations
+- Payment gateways
+- Accounts
+- Fiscal periods
+- Journal entries and lines
+- Numbering series
+- App settings
+- Print templates (already company_id)
+
+API SURFACES REQUIRING COMPANY CONTEXT
+--------------------------------------
+- All authenticated /api/v1 modules except public login and refresh.
+- Auth login, me, refresh and logout for selected-company context.
+- Dashboard and analytics.
+- POS checkout and sales.
+- Customer and supplier ledgers/statements/outstanding balances.
+- Item, category, brand, unit, price-list and import operations.
+- Inventory stock and warehouse operations.
+- Purchases and returns.
+- Payments and shifts.
+- Accounting, journal, trial balance and fiscal periods.
+- Reports and XLSX export.
+- Company settings and print templates.
+- Users and role-permission management within a tenant/company.
+
+FRONTEND SURFACES REQUIRING COMPANY CONTEXT
+--------------------------------------------
+- AuthContext and login response.
+- Axios Authorization and X-Company-ID headers.
+- Header/company switcher.
+- Protected routes.
+- Dashboard.
+- POS checkout.
+- Sales, purchases and returns.
+- Customers and suppliers.
+- Items and bulk import.
+- Inventory and warehouses.
+- Payments and shifts.
+- Accounting and reports.
+- Company/settings and print templates.
+- Users and role management.
+
+MIGRATION RISKS
+---------------
+- Existing CompanySettings must become one company, not remain a separate profile.
+- Existing singleton lookups in settings and seed code must be changed to company scope.
+- Existing global unique item_code, barcode, invoice_number, payment_number,
+  account_code, supplier/customer code and warehouse code may remain unique
+  globally, but multi-company systems usually need tenant/company-local uniqueness.
+- Existing historical sales, stock and journals need assignment to the migration default company.
+- All existing users need tenant and default-company access plus a company role assignment.
+- A single global role field should remain for backward compatibility as a fallback.
+- Switching companies must validate tenant ownership and access before issuing/reusing JWT context.
+- Refresh tokens must preserve or revalidate the selected company.
+- Child rows should be validated through their company-owned parent, not trusted from request bodies.
+- Foreign-key pairs (customers/items/warehouses/accounts) must be from the active company.
+
+BREAKAGE PREVENTION
+-------------------
+- Preserve existing API paths and existing user login behavior.
+- Automatically create Tenant + default Company during migration.
+- Assign existing CompanySettings to the default Company.
+- Assign all existing users to the default tenant and company.
+- Keep the existing role_id as fallback while adding UserCompanyRole.
+- Keep the existing active-company token fallback to the default company.
+- Add X-Company-ID without forcing existing clients to change.
+- Do not expose tenant/company records outside authorized tenant access.
+- Add unique indexes for tenant slug, company code per tenant and user/company assignments.
+
+IMPLEMENTATION PLAN
+-------------------
+1. Add Tenant, Company, UserCompanyAccess and UserCompanyRole Prisma models.
+2. Link CompanySettings 1-to-1 to Company.
+3. Add company ownership to top-level business entities and audit records.
+4. Add migration SQL that creates a default tenant/company and backfills existing data.
+5. Extend JWT context and authenticate middleware with active-company validation.
+6. Add company list/select auth endpoints and company CRUD foundation.
+7. Scope settings and core queries to the active company.
+8. Add active-company Axios header and frontend company switcher.
+9. Validate builds and database migration.
+
+END OF AUDIT

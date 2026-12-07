@@ -121,7 +121,7 @@ export async function listPriceLists(_req: Request, res: Response, next: NextFun
   }
 }
 
-export async function createPriceList(req: Request, res: Response, next: NextFunction) {
+export async function createPriceList(req: AuthRequest, res: Response, next: NextFunction) {
   try {
     const parsed = z.object({
       code: z.string().trim().min(1).max(50),
@@ -133,9 +133,14 @@ export async function createPriceList(req: Request, res: Response, next: NextFun
 
     const priceList = await prisma.$transaction(async (tx) => {
       if (parsed.data.isDefault) {
-        await tx.priceList.updateMany({ where: { isDefault: true }, data: { isDefault: false } });
+        await tx.priceList.updateMany({
+          where: { companyId: req.user!.companyId!, isDefault: true },
+          data: { isDefault: false },
+        });
       }
-      return tx.priceList.create({ data: parsed.data });
+      return tx.priceList.create({
+        data: { ...parsed.data, companyId: req.user!.companyId! },
+      });
     });
     return res.status(201).json(priceList);
   } catch (err) {
@@ -229,14 +234,20 @@ export async function createItem(req: AuthRequest, res: Response, next: NextFunc
     await validateItemUnits(itemData.unitId, unitConversions);
     validatePriceListUnits(priceListPrices, itemData.unitId, unitConversions);
 
-    const codeExists = await prisma.item.findUnique({ where: { itemCode: data.itemCode } });
+    const codeExists = await prisma.item.findUnique({
+      where: { companyId_itemCode: { companyId: req.user!.companyId!, itemCode: data.itemCode } },
+    });
     if (codeExists) return next(createError(`Item code '${data.itemCode}' already exists.`, 409));
     if (data.barcode) {
-      const barcodeExists = await prisma.item.findFirst({ where: { barcode: data.barcode } });
+      const barcodeExists = await prisma.item.findFirst({
+        where: { companyId: req.user!.companyId!, barcode: data.barcode },
+      });
       if (barcodeExists) return next(createError(`Barcode '${data.barcode}' already assigned.`, 409));
     }
 
-    const item = await prisma.item.create({ data: { ...itemData, createdBy: req.user?.id } });
+    const item = await prisma.item.create({
+      data: { ...itemData, companyId: req.user!.companyId!, createdBy: req.user?.id },
+    });
     if (unitConversions.length) {
       await prisma.itemUnitConversion.createMany({
         data: unitConversions.map((conversion) => ({ ...conversion, itemId: item.id })),
@@ -255,7 +266,7 @@ export async function createItem(req: AuthRequest, res: Response, next: NextFunc
     // Initialize stock balance in default warehouse
     const defWarehouse = await prisma.warehouse.findFirst({ where: { isDefault: true } });
     if (defWarehouse) {
-      await prisma.stockBalance.create({ data: { itemId: item.id, warehouseId: defWarehouse.id } });
+      await prisma.stockBalance.create({ data: { companyId: req.user!.companyId!, itemId: item.id, warehouseId: defWarehouse.id } });
     }
 
     await prisma.auditLog.create({

@@ -121,6 +121,7 @@ export async function createPayment(req: AuthRequest, res: Response, next: NextF
 
       const payment = await tx.payment.create({
         data: {
+          companyId: req.user!.companyId!,
           paymentNumber,
           paymentDate: new Date(data.paymentDate),
           paymentType: data.partyType === 'customer' ? 'receipt' : 'payment',
@@ -191,6 +192,7 @@ export async function createPayment(req: AuthRequest, res: Response, next: NextF
 
       await tx.journalEntry.create({
         data: {
+          companyId: req.user!.companyId!,
           voucherNumber: jvNumber,
           voucherDate: new Date(data.paymentDate),
           voucherType: data.partyType === 'customer' ? 'receipt' : 'payment',

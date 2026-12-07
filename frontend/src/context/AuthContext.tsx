@@ -8,6 +8,7 @@ interface AuthContextValue {
   loading: boolean
   login: (username: string, password: string) => Promise<void>
   logout: () => Promise<void>
+  switchCompany: (companyId: number) => Promise<void>
   hasPermission: (permission: string) => boolean
 }
 
@@ -27,7 +28,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       try {
         const { data } = await api.get<AuthUser>('/auth/me')
-        if (!cancelled) setUser(data)
+        if (!cancelled) {
+          tokenStore.setCompany(data.companyId)
+          setUser(data)
+        }
       } catch {
         tokenStore.clear()
       } finally {
@@ -44,7 +48,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = useCallback(async (username: string, password: string) => {
     const { data } = await api.post('/auth/login', { username, password })
     tokenStore.set(data.accessToken, data.refreshToken)
+    tokenStore.setCompany(data.companyId)
     const me = await api.get<AuthUser>('/auth/me')
+    tokenStore.setCompany(me.data.companyId)
+    setUser(me.data)
+  }, [])
+
+  const switchCompany = useCallback(async (companyId: number) => {
+    const { data } = await api.post('/auth/select-company', { companyId })
+    tokenStore.set(data.accessToken, data.refreshToken)
+    tokenStore.setCompany(companyId)
+    const me = await api.get<AuthUser>('/auth/me')
+    tokenStore.setCompany(me.data.companyId)
     setUser(me.data)
   }, [])
 
@@ -68,8 +83,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   )
 
   const value = useMemo(
-    () => ({ user, loading, login, logout, hasPermission }),
-    [user, loading, login, logout, hasPermission],
+    () => ({ user, loading, login, logout, switchCompany, hasPermission }),
+    [user, loading, login, logout, switchCompany, hasPermission],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { LogOut, Menu, UserCircle } from 'lucide-react'
+import { Building2, Check, LogOut, Menu, UserCircle } from 'lucide-react'
 import { useAuth } from '@/context/AuthContext'
 
 interface HeaderProps {
@@ -8,7 +8,7 @@ interface HeaderProps {
 }
 
 export function Header({ title, onMenuClick }: HeaderProps) {
-  const { user, logout } = useAuth()
+  const { user, logout, switchCompany } = useAuth()
   const [menuOpen, setMenuOpen] = useState(false)
 
   return (
@@ -55,6 +55,29 @@ export function Header({ title, onMenuClick }: HeaderProps) {
                 <p className="text-sm font-medium text-ink">{user?.fullName}</p>
                 <p className="text-xs text-ink-3">{user?.email ?? user?.username}</p>
               </div>
+              {user && user.companies.length > 1 && (
+                <div className="border-b border-line-2 py-1">
+                  <p className="px-4 py-1.5 text-[10px] font-semibold uppercase tracking-wide text-ink-3">
+                    Company
+                  </p>
+                  {user.companies.map((company) => (
+                    <button
+                      type="button"
+                      key={company.id}
+                      disabled={company.id === user.companyId}
+                      onClick={() => {
+                        setMenuOpen(false)
+                        void switchCompany(company.id)
+                      }}
+                      className="flex w-full items-center gap-2 px-4 py-2 text-sm text-ink-2 hover:bg-line-2 disabled:cursor-default disabled:opacity-70"
+                    >
+                      <Building2 size={15} />
+                      <span className="flex-1 text-left">{company.name}</span>
+                      {company.id === user.companyId && <Check size={14} />}
+                    </button>
+                  ))}
+                </div>
+              )}
               <button
                 type="button"
                 onClick={() => {
